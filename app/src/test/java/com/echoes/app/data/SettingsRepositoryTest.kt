@@ -1,0 +1,82 @@
+package com.echoes.app.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import com.echoes.app.core.data.SettingsRepository
+import com.echoes.app.core.model.Palette
+import com.echoes.app.core.model.ThemeMode
+import com.echoes.app.core.model.VizStyle
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.util.UUID
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsRepositoryTest {
+    private lateinit var scope: TestScope
+    private lateinit var file: File
+    private lateinit var repository: SettingsRepository
+
+    @Before
+    fun setUp() {
+        scope = TestScope(UnconfinedTestDispatcher())
+        file = File(
+            System.getProperty("java.io.tmpdir"),
+            "echoes-settings-${UUID.randomUUID()}.preferences_pb",
+        )
+        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { file },
+        )
+        repository = SettingsRepository(dataStore)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        file.delete()
+    }
+
+    @Test
+    fun defaults_matchMvp() = runTest {
+        val settings = repository.settings.first()
+
+        assertEquals(ThemeMode.SYSTEM, settings.theme)
+        assertEquals(Palette.LAVENDER, settings.palette)
+        assertEquals("auto", settings.language)
+        assertTrue(settings.liveText)
+        assertTrue(settings.saveAudio)
+        assertTrue(settings.autoTitle)
+        assertEquals(VizStyle.WAVES, settings.viz)
+        assertFalse(settings.audioAsked)
+    }
+
+    @Test
+    fun update_persistsValues() = runTest {
+        repository.update {
+            it.copy(
+                theme = ThemeMode.LIGHT,
+                palette = Palette.SUNSET,
+                liveText = false,
+                audioAsked = true,
+            )
+        }
+
+        val settings = repository.settings.first()
+        assertEquals(ThemeMode.LIGHT, settings.theme)
+        assertEquals(Palette.SUNSET, settings.palette)
+        assertFalse(settings.liveText)
+        assertTrue(settings.audioAsked)
+    }
+}
