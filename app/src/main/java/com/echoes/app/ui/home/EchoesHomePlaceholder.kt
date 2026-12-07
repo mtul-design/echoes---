@@ -98,7 +98,7 @@ fun EchoesHomePlaceholder(
                 onClick = onOpenSpike,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 80.dp),
             ) {
                 Text(
                     text = "ASR spike",

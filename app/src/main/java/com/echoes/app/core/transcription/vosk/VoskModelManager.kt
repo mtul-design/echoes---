@@ -13,7 +13,7 @@ import java.net.URL
 import java.util.zip.ZipInputStream
 
 class VoskModelManager(private val context: Context) {
-    private val modelsRoot = File(context.filesDir, "models")
+    private val modelsRoot = File(context.getExternalFilesDir(null) ?: context.filesDir, "models")
     val modelDir = File(modelsRoot, MODEL_NAME)
 
     fun isReady(): Boolean = File(modelDir, "conf").isDirectory

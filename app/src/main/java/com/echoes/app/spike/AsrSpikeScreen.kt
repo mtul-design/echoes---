@@ -103,6 +103,8 @@ fun AsrSpikeScreen(onBack: () -> Unit) {
     fun startRecording() {
         val loadedModel = model ?: return
         error = null
+        finalText = ""
+        partial = ""
         val engine = VoskStreamingTranscriber(loadedModel)
         transcriber = engine
         scope.launch {
