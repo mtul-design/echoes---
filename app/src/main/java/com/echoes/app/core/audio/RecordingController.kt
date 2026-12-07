@@ -1,0 +1,198 @@
+package com.echoes.app.core.audio
+
+import android.content.Context
+import com.echoes.app.core.data.SessionRepository
+import com.echoes.app.core.data.SettingsRepository
+import com.echoes.app.core.model.Segment
+import com.echoes.app.core.model.Session
+import com.echoes.app.core.model.SessionStatus
+import com.echoes.app.core.model.Transcript
+import com.echoes.app.core.transcription.vosk.VoskModelManager
+import com.echoes.app.core.transcription.vosk.VoskStreamingTranscriber
+import com.echoes.app.service.RecordingService
+import com.echoes.app.ui.autoTitle
+import com.echoes.app.ui.formatDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.vosk.Model
+import java.io.File
+import java.util.UUID
+
+class RecordingController(
+    private val context: Context,
+    private val sessionRepository: SessionRepository,
+    private val settingsRepository: SettingsRepository,
+    private val modelManager: VoskModelManager,
+    private val scope: CoroutineScope,
+) {
+    private val engine = RecordingEngine(scope = scope)
+
+    val state: StateFlow<RecordingState> = engine.state
+    val partial: StateFlow<String> = engine.partial
+    val segments: StateFlow<List<Segment>> = engine.segments
+    val elapsedMs: StateFlow<Long> = engine.elapsedMs
+    val level: StateFlow<Float> = engine.level
+
+    private val _preparing = MutableStateFlow(false)
+    val preparing: StateFlow<Boolean> = _preparing.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _sessionId = MutableStateFlow<String?>(null)
+    val sessionId: StateFlow<String?> = _sessionId.asStateFlow()
+
+    private val _createdAt = MutableStateFlow(0L)
+    val createdAt: StateFlow<Long> = _createdAt.asStateFlow()
+
+    private var model: Model? = null
+    private var draftTranscript: Transcript? = null
+    private var audioFile: File? = null
+    private var persistJob: Job? = null
+    private val modelMutex = Mutex()
+
+    suspend fun start(language: String) {
+        if (engine.state.value == RecordingState.Recording || engine.state.value == RecordingState.Paused) return
+        _error.value = null
+        _preparing.value = true
+        val id = UUID.randomUUID().toString()
+        val file = File(context.filesDir, "recordings/$id.wav")
+        val now = System.currentTimeMillis()
+        val transcript = Transcript(
+            id = "$id-t1",
+            sessionId = id,
+            revision = 1,
+            engineId = "vosk-small-ru",
+            modelId = VoskModelManager.MODEL_NAME,
+            language = language,
+            createdAt = now,
+            status = SessionStatus.DRAFT,
+        )
+        val session = Session(
+            id = id,
+            title = "Запись ${formatDate(now)}",
+            createdAt = now,
+            durationMs = 0,
+            audioPath = file.absolutePath,
+            status = SessionStatus.DRAFT,
+            language = language,
+            engine = "Черновик · локально",
+            revision = 1,
+            text = "",
+        )
+        _sessionId.value = id
+        _createdAt.value = now
+        draftTranscript = transcript
+        audioFile = file
+
+        try {
+            sessionRepository.createDraft(session, transcript, emptyList())
+            RecordingService.start(context)
+            val loadedModel = ensureModel()
+            val transcriber = VoskStreamingTranscriber(loadedModel)
+            engine.start(file, language, transcriber, transcript.id)
+            _preparing.value = false
+            startPersistence()
+        } catch (throwable: Throwable) {
+            _preparing.value = false
+            _error.value = throwable.message ?: "Не удалось начать запись"
+            RecordingService.stop(context)
+            runCatching { sessionRepository.trash(id) }
+            file.delete()
+            reset()
+        }
+    }
+
+    fun pause() = engine.pause()
+
+    fun resume() = engine.resume()
+
+    suspend fun stop() {
+        persistJob?.cancel()
+        persistJob = null
+        _preparing.value = false
+        val result = engine.stop()
+        persistDraft(result.durationMs, result.segments, result.audioFile)
+        RecordingService.stop(context)
+    }
+
+    suspend fun save() {
+        val id = _sessionId.value ?: return
+        val settings = settingsRepository.settings.first()
+        val text = segments.value.joinToString(" ") { it.text }
+        val title = if (settings.autoTitle) autoTitle(text) else null
+        if (title != null && title.isNotBlank()) sessionRepository.rename(id, title)
+        sessionRepository.markDraftOnly(id, "Черновик · локально")
+        engine.discard()
+        reset()
+    }
+
+    suspend fun discard() {
+        val id = _sessionId.value
+        persistJob?.cancel()
+        persistJob = null
+        if (id != null) {
+            sessionRepository.trash(id)
+            audioFile?.delete()
+        }
+        engine.discard()
+        RecordingService.stop(context)
+        reset()
+    }
+
+    suspend fun overwrite(language: String) {
+        discard()
+        start(language)
+    }
+
+    private suspend fun ensureModel(): Model = modelMutex.withLock {
+        model ?: withContext(Dispatchers.IO) {
+            val directory = modelManager.ensureModel { }
+            Model(directory.absolutePath).also { model = it }
+        }
+    }
+
+    private fun startPersistence() {
+        persistJob?.cancel()
+        persistJob = scope.launch {
+            while (isActive) {
+                delay(2_500)
+                persistDraft(engine.elapsedMs.value, engine.segments.value, audioFile?.absolutePath)
+            }
+        }
+    }
+
+    private suspend fun persistDraft(durationMs: Long, currentSegments: List<Segment>, path: String?) {
+        val id = _sessionId.value ?: return
+        val transcript = draftTranscript ?: return
+        val text = currentSegments.joinToString(" ") { it.text }.trim()
+        sessionRepository.updateDraft(
+            sessionId = id,
+            text = text,
+            durationMs = durationMs,
+            audioPath = path,
+            transcript = transcript,
+            segments = currentSegments,
+        )
+    }
+
+    private fun reset() {
+        _sessionId.value = null
+        _createdAt.value = 0
+        _error.value = null
+        _preparing.value = false
+        draftTranscript = null
+        audioFile = null
+    }
+}

@@ -53,3 +53,25 @@ fun pluralRecords(count: Int): String = when {
     count % 10 in 2..4 && count % 100 !in 12..14 -> "записи"
     else -> "записей"
 }
+
+fun autoTitle(text: String): String {
+    var value = text.trim().replace(Regex("\\s+"), " ")
+    if (value.isEmpty()) return "Запись"
+    val opener = Regex(
+        "^(так|итак|ну|вот|значит|короче|окей|ладно|поехали|записываю|записал|пишу|тест|проверка)[,.\\s!—–-]+",
+        RegexOption.IGNORE_CASE,
+    )
+    var guard = 0
+    while (opener.containsMatchIn(value) && guard++ < 4) {
+        value = value.replaceFirst(opener, "")
+    }
+    val words = value.split(" ").filter { it.isNotBlank() }
+    if (words.isEmpty()) return "Запись"
+    val title = words.take(7)
+        .joinToString(" ")
+        .trimEnd(',', '.', ';', ':', '!', '?', '—', '–', '-')
+    val capitalized = title.replaceFirstChar { character ->
+        if (character.isLowerCase()) character.titlecase(RU) else character.toString()
+    }
+    return capitalized + if (words.size > 7) "…" else ""
+}

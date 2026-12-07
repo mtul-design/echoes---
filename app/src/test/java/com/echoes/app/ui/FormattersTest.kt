@@ -25,4 +25,13 @@ class FormattersTest {
         assertEquals("слов", pluralWords(11))
         assertEquals("слово", pluralWords(21))
     }
+
+    @Test
+    fun autoTitle_stripsOpenersAndClampsWords() {
+        assertEquals(
+            "Встречу по проекту эхо сегодня",
+            autoTitle("так, записываю встречу по проекту эхо сегодня"),
+        )
+        assertEquals("Запись", autoTitle("   "))
+    }
 }
