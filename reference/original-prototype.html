@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ECHOES — интерактивный прототип</title>
+<style>
+:root{--accent:#7566f6;--accent2:#a99cff;--bg:#f4f3f9;--surface:#fff;--surface2:#f0eef7;--text:#211f2b;--muted:#777487;--line:#e7e4ef;--danger:#ed5b68;--shadow:0 16px 50px #24203312}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;transition:background .2s,color .2s}
+body.dark{--bg:#111119;--surface:#1b1a25;--surface2:#262432;--text:#f4f2fb;--muted:#aaa6bb;--line:#343140;--shadow:0 16px 50px #0004}
+body[data-palette="ocean"]{--accent:#168caa;--accent2:#77d4e5}body[data-palette="sunset"]{--accent:#f07843;--accent2:#ffb16d}body[data-palette="forest"]{--accent:#38866a;--accent2:#8dd3ad}body[data-palette="violet"]{--accent:#7566f6;--accent2:#a99cff}
+button{font:inherit;border:0;cursor:pointer;color:inherit}button:focus-visible{outline:3px solid var(--accent2);outline-offset:3px}
+.app{width:min(100%,430px);min-height:100dvh;margin:auto;background:var(--bg);position:relative;padding:0 20px 94px;overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;padding:22px 0 18px}.brand{font-weight:850;letter-spacing:1.6px;font-size:19px}.brand span{color:var(--accent)}.iconbtn{width:42px;height:42px;border-radius:15px;background:var(--surface);display:grid;place-items:center;border:1px solid var(--line);font-size:18px}
+.screen{display:none;animation:in .22s ease}.screen.active{display:block}@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);font-weight:750}.heading{font-size:29px;letter-spacing:-.8px;line-height:1.12;margin:7px 0 8px;font-weight:800}.sub{color:var(--muted);margin:0 0 22px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:18px;box-shadow:var(--shadow);margin:14px 0}.record-card{padding:23px 20px;text-align:center;background:linear-gradient(145deg,var(--surface),var(--surface2))}
+.status{display:inline-flex;gap:7px;align-items:center;background:var(--surface2);border-radius:30px;padding:7px 11px;font-size:12px;color:var(--muted);font-weight:700}.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.mic{width:104px;height:104px;border-radius:50%;margin:23px auto 16px;background:var(--accent);color:white;display:grid;place-items:center;box-shadow:0 0 0 12px color-mix(in srgb,var(--accent) 12%,transparent),0 12px 30px color-mix(in srgb,var(--accent) 35%,transparent);font-size:36px}.mic.recording{animation:pulse 1.5s infinite}.mic.paused{background:#9b97aa;animation:none}@keyframes pulse{50%{box-shadow:0 0 0 18px color-mix(in srgb,var(--accent) 7%,transparent),0 12px 30px color-mix(in srgb,var(--accent) 25%,transparent)}}
+.timer{font-size:36px;font-weight:800;letter-spacing:1px;font-variant-numeric:tabular-nums}.rec-caption{color:var(--muted);font-size:13px;margin:5px 0 20px}.actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.primary,.secondary,.dangerbtn{padding:13px 18px;border-radius:15px;font-weight:750}.primary{background:var(--accent);color:white}.secondary{background:var(--surface2)}.dangerbtn{background:#ffebed;color:#c83c4b}
+.sectionrow{display:flex;justify-content:space-between;align-items:center;margin:25px 0 12px}.sectionrow h3{margin:0;font-size:16px}.smallbtn{background:transparent;color:var(--accent);font-weight:750;font-size:13px}
+.transcript{background:var(--surface2);border-radius:17px;padding:15px;text-align:left;font-size:14px;min-height:95px}.liveword{color:var(--accent);font-weight:700}.wave{height:45px;display:flex;align-items:center;justify-content:center;gap:4px;margin:16px 0}.wave i{display:block;width:4px;border-radius:8px;background:var(--accent);height:var(--h);opacity:.75}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}.stat{padding:13px 9px;border-radius:16px;background:var(--surface2);text-align:center}.stat b{display:block;font-size:18px}.stat small{color:var(--muted);font-size:11px}
+.search{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--text);padding:14px 15px;border-radius:15px;outline:none;margin:12px 0}.item{display:flex;align-items:center;gap:13px;padding:15px 0;border-bottom:1px solid var(--line);cursor:pointer}.item:last-child{border:0}.itemicon{width:44px;height:44px;border-radius:14px;background:var(--surface2);display:grid;place-items:center;font-size:19px;flex-shrink:0}.itemmain{flex:1;min-width:0}.itemmain b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.itemmain small{color:var(--muted);font-size:12px}.duration{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bottomnav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,430px);padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,1fr);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(18px);border-top:1px solid var(--line);z-index:10}.navbtn{background:transparent;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;flex-direction:column;font-size:10px;font-weight:700}.navbtn span{font-size:20px}.navbtn.active{color:var(--accent)}
+.back{background:transparent;color:var(--muted);padding:8px 0;margin-bottom:12px;font-weight:700}.detailtitle{font-size:24px;font-weight:800;margin:8px 0}.paragraph{line-height:1.7;font-size:14px}.tag{display:inline-block;background:var(--surface2);color:var(--accent);border-radius:9px;padding:5px 8px;font-size:11px;font-weight:800;margin:3px}
+.settingrow{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid var(--line)}.settingrow:last-child{border:0}.settingrow small{display:block;color:var(--muted);margin-top:3px}.toggle{width:46px;height:27px;border-radius:20px;background:var(--line);padding:3px;display:flex;align-items:center}.toggle:after{content:"";width:21px;height:21px;border-radius:50%;background:white;transition:.2s}.toggle.on{background:var(--accent);justify-content:flex-end}
+.palette{display:flex;gap:10px;margin-top:12px}.swatch{width:38px;height:38px;border-radius:50%;border:3px solid var(--surface);box-shadow:0 0 0 1px var(--line)}.swatch.selected{box-shadow:0 0 0 3px var(--accent)}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--surface);padding:11px 16px;border-radius:12px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:30;white-space:nowrap}.toast.show{opacity:1}
+@media(min-width:600px){body{padding:25px 0}.app{min-height:850px;border-radius:32px;box-shadow:0 25px 100px #0002}.bottomnav{bottom:25px;border-radius:0 0 32px 32px}}
+</style>
+</head>
+<body data-palette="violet">
+<div class="app">
+<header class="top"><div class="brand">ECHO<span>ES</span></div><button class="iconbtn" onclick="showScreen('settings')" aria-label="Настройки">⚙</button></header>
+<main>
+<section class="screen active" id="home">
+<div class="eyebrow">Ваш голос. Ваши мысли.</div><h1 class="heading">Запишите то,<br>что важно.</h1><p class="sub">Идеи, встречи и заметки — в одном месте.</p>
+<div class="card record-card"><div class="status"><span class="dot"></span> Готово к записи</div><button class="mic" onclick="startRecording()" aria-label="Начать запись">🎙</button><div class="timer" id="homeTimer">00:00</div><p class="rec-caption">Нажмите, чтобы начать запись</p><button class="primary" onclick="startRecording()">Начать запись</button></div>
+<div class="sectionrow"><h3>Недавние записи</h3><button class="smallbtn" onclick="showScreen('history')">Все записи →</button></div>
+<div class="card" id="recentList"></div>
+</section>
+<section class="screen" id="record">
+<div class="eyebrow">Новая запись</div><h1 class="heading">Слушаем вас.</h1><p class="sub">Тестовый режим — запись и речь имитируются.</p>
+<div class="card record-card"><div class="status" id="recStatus"><span class="dot"></span> Идёт запись</div><button class="mic recording" id="recMic" onclick="togglePause()">🎙</button><div class="timer" id="recTimer">00:00</div><p class="rec-caption" id="recCaption">Транскрибация в реальном времени</p>
+<div class="wave" id="wave"></div><div class="transcript" id="liveTranscript">«Сегодня я хочу обсудить…» <span class="liveword">слушаем</span></div>
+<div class="actions" style="margin-top:20px"><button class="secondary" id="pauseBtn" onclick="togglePause()">Ⅱ Пауза</button><button class="primary" onclick="finishRecording()">■ Завершить</button></div></div>
+<div class="stats"><div class="stat"><b id="recWords">0</b><small>слов</small></div><div class="stat"><b>Русский</b><small>язык</small></div><div class="stat"><b>AI</b><small>транскрипт</small></div></div>
+</section>
+<section class="screen" id="finished">
+<button class="back" onclick="showScreen('home')">← На главную</button><div class="eyebrow">Запись завершена</div><h1 class="heading">Всё сохранено.</h1><p class="sub">Транскрипт готов к работе.</p>
+<div class="card"><div class="itemicon">✓</div><div class="detailtitle" id="finishedTitle">Новая запись</div><div class="duration" id="finishedMeta">Сегодня · 00:00</div><div class="transcript paragraph" id="finishedText" style="margin-top:16px"></div></div>
+<div class="actions"><button class="primary" onclick="saveRecording()">Сохранить запись</button><button class="secondary" onclick="openCurrent()">Открыть</button></div>
+<div class="sectionrow"><h3>Что дальше?</h3></div><div class="card"><div class="item" onclick="makeSummary()"><div class="itemicon">✦</div><div class="itemmain"><b>Создать саммари</b><small>Короткое содержание записи</small></div><span>›</span></div><div class="item" onclick="makeHighlights()"><div class="itemicon">☷</div><div class="itemmain"><b>Выделить главное</b><small>Ключевые мысли и задачи</small></div><span>›</span></div></div>
+</section>
+<section class="screen" id="history">
+<div class="eyebrow">Архив</div><h1 class="heading">История</h1><p class="sub">Все ваши голосовые заметки.</p><input class="search" id="search" placeholder="⌕  Поиск по записям…" oninput="renderHistory()"><div class="card" id="historyList"></div>
+</section>
+<section class="screen" id="detail">
+<button class="back" onclick="showScreen('history')">← История</button><div class="eyebrow">Запись</div><h1 class="detailtitle" id="detailTitle">Название</h1><div class="duration" id="detailMeta"></div>
+<div class="card"><div class="sectionrow" style="margin-top:0"><h3>Транскрибация</h3><button class="smallbtn" onclick="exportTranscript()">Экспорт ↓</button></div><p class="paragraph" id="detailText"></p><div class="actions"><button class="secondary" onclick="makeSummary()">✦ Саммари</button><button class="secondary" onclick="makeHighlights()">☷ Главное</button></div></div>
+<div class="card" id="aiResult" style="display:none"></div>
+</section>
+<section class="screen" id="settings">
+<button class="back" onclick="showScreen('home')">← Главная</button><div class="eyebrow">Персонализация</div><h1 class="heading">Настройки</h1><p class="sub">ECHOES под ваш ритм.</p>
+<div class="card"><h3 style="margin:0 0 8px">Внешний вид</h3><div class="settingrow"><div><b>Тёмная тема</b><small>Комфортно в любое время</small></div><button class="toggle" id="darkToggle" onclick="toggleTheme()"></button></div><div class="settingrow"><div><b>Цветовая палитра</b><small>Выберите настроение интерфейса</small></div></div><div class="palette"><button class="swatch selected" style="background:#7566f6" onclick="palette('violet',this)" title="Violet"></button><button class="swatch" style="background:#168caa" onclick="palette('ocean',this)" title="Ocean"></button><button class="swatch" style="background:#f07843" onclick="palette('sunset',this)" title="Sunset"></button><button class="swatch" style="background:#38866a" onclick="palette('forest',this)" title="Forest"></button></div></div>
+<div class="card"><h3 style="margin:0 0 8px">Записи и обработка</h3><div class="settingrow"><div><b>Язык транскрибации</b><small>Русский</small></div><span>⌄</span></div><div class="settingrow"><div><b>Автоматическое саммари</b><small>После завершения записи</small></div><button class="toggle" onclick="this.classList.toggle('on')"></button></div><div class="settingrow"><div><b>Экспорт по умолчанию</b><small>Текстовый файл (.txt)</small></div><span>⌄</span></div></div>
+<div class="card"><div class="settingrow"><div><b>О ECHOES</b><small>Интерактивный UX-прототип · v0.1</small></div><span>✦</span></div></div>
+</section>
+</main>
+<nav class="bottomnav"><button class="navbtn active" data-nav="home" onclick="showScreen('home')"><span>⌂</span>Главная</button><button class="navbtn" data-nav="history" onclick="showScreen('history')"><span>▤</span>История</button><button class="navbtn" data-nav="settings" onclick="showScreen('settings')"><span>⚙</span>Настройки</button></nav>
+</div><div class="toast" id="toast"></div>
+<script>
+const demoText="На следующей неделе нужно подготовить концепцию нового проекта, согласовать сроки с командой и отдельно проверить бюджет. Главная идея — сделать продукт проще и понятнее для пользователя. Также важно назначить встречу во вторник и отправить итоговый документ.";
+let entries=[
+{id:1,title:"Идеи для проекта",date:"Сегодня, 14:32",duration:"03:42",text:"Сегодня я записываю несколько идей для нового проекта. Нужно сделать интерфейс более простым, продумать сценарии первого запуска и проверить, какие функции действительно нужны пользователям."},
+{id:2,title:"Встреча с командой",date:"Вчера, 11:08",duration:"18:06",text:"Обсудили основные задачи на неделю. До пятницы подготовить макеты, проверить пользовательский сценарий и согласовать следующий этап разработки."},
+{id:3,title:"Мысли по дороге",date:"5 декабря, 19:45",duration:"02:17",text:"Кажется, стоит выделить отдельное время для спокойной работы и фиксировать идеи сразу, пока они не потерялись."}
+];
+let recording=false,paused=false,seconds=0,interval=null,current=null,mode="finished";
+function showScreen(id){document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id===id));document.querySelectorAll(".navbtn").forEach(b=>b.classList.toggle("active",b.dataset.nav===id));if(id==="history")renderHistory();if(id==="home")renderRecent();window.scrollTo({top:0,behavior:"smooth"})}
+function toast(msg){let t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
+function renderItem(e){return `<div class="item" onclick="openEntry(${e.id})"><div class="itemicon">▤</div><div class="itemmain"><b>${e.title}</b><small>${e.date}</small></div><span class="duration">${e.duration}</span></div>`}
+function renderRecent(){document.getElementById("recentList").innerHTML=entries.slice(0,2).map(renderItem).join("")}
+function renderHistory(){let q=(document.getElementById("search")?.value||"").toLowerCase();document.getElementById("historyList").innerHTML=entries.filter(e=>(e.title+e.text).toLowerCase().includes(q)).map(renderItem).join("")||'<p class="sub">Ничего не найдено</p>'}
+function startRecording(){recording=true;paused=false;seconds=0;current={id:Date.now(),title:"Новая запись",date:"Сегодня, сейчас",duration:"00:00",text:""};showScreen("record");updateRec();interval=setInterval(()=>{if(recording&&!paused){seconds++;updateRec()}},1000);let w=document.getElementById("wave");w.innerHTML=Array.from({length:31},()=>`<i style="--h:${8+Math.random()*35}px"></i>`).join("");setTimeout(()=>{if(recording)document.getElementById("liveTranscript").innerHTML='«Сегодня я хочу обсудить план на следующую неделю и основные задачи…» <span class="liveword">идёт распознавание</span>';document.getElementById("recWords").textContent="12"},1800)}
+function updateRec(){let t=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");document.getElementById("recTimer").textContent=t;document.getElementById("homeTimer").textContent=t;current.duration=t}
+function togglePause(){paused=!paused;document.getElementById("recMic").classList.toggle("paused",paused);document.getElementById("recMic").classList.toggle("recording",!paused);document.getElementById("recStatus").innerHTML=`<span class="dot"></span> ${paused?"Пауза":"Идёт запись"}`;document.getElementById("recCaption").textContent=paused?"Запись приостановлена":"Транскрибация в реальном времени";document.getElementById("pauseBtn").textContent=paused?"▶ Продолжить":"Ⅱ Пауза";toast(paused?"На паузе":"Запись продолжается")}
+function finishRecording(){recording=false;clearInterval(interval);current.text=demoText;document.getElementById("finishedTitle").textContent=current.title;document.getElementById("finishedMeta").textContent="Сегодня · "+current.duration;document.getElementById("finishedText").textContent=current.text;showScreen("finished")}
+function saveRecording(){if(!entries.some(e=>e.id===current.id)){entries.unshift({...current});}toast("Запись сохранена");renderRecent()}
+function openCurrent(){if(!entries.some(e=>e.id===current.id))entries.unshift({...current});openEntry(current.id)}
+function openEntry(id){current=entries.find(e=>e.id===id);document.getElementById("detailTitle").textContent=current.title;document.getElementById("detailMeta").textContent=current.date+" · "+current.duration;document.getElementById("detailText").textContent=current.text;document.getElementById("aiResult").style.display="none";showScreen("detail")}
+function exportTranscript(){let blob=new Blob([current.text],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(current.title||"echoes-transcript")+".txt";a.click();URL.revokeObjectURL(url);toast("Экспорт .txt подготовлен")}
+function makeSummary(){let box=document.getElementById("aiResult");box.style.display="block";box.innerHTML="<h3>✦ Саммари</h3><p class='paragraph'>Обсуждение планирования проекта: упростить продукт, подготовить концепцию, согласовать сроки и проверить бюджет.</p>";toast("Саммари создано в демо-режиме")}
+function makeHighlights(){let box=document.getElementById("aiResult");box.style.display="block";box.innerHTML="<h3>☷ Главное</h3><p><span class='tag'>Концепция проекта</span><span class='tag'>Согласовать сроки</span><span class='tag'>Проверить бюджет</span><span class='tag'>Встреча во вторник</span></p>";toast("Главное выделено")}
+function toggleTheme(){document.body.classList.toggle("dark");document.getElementById("darkToggle").classList.toggle("on");toast(document.body.classList.contains("dark")?"Тёмная тема":"Светлая тема")}
+function palette(p,b){document.body.dataset.palette=p;document.querySelectorAll(".swatch").forEach(x=>x.classList.remove("selected"));b.classList.add("selected");toast("Палитра обновлена")}
+renderRecent();
+</script>
+</body></html>

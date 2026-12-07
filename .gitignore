@@ -1,0 +1,23 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+!debug.keystore
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+
+# Local previews and temp files
+*.tmp
+*.swp

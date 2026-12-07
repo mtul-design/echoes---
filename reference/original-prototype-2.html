@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ECHOES — Voice & Transcription</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;1,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-page: #1a1a1a;
+      --bg-surface: #2c2c2c;
+      --bg-card: #3a3a3a;
+      --bg-elevated: #202020;
+      --border-subtle: #484848;
+      --border-card: #424242;
+      --ink-primary: #ffffff;
+      --ink-secondary: #9c9ca1;
+      --ink-muted: #6e6e73;
+      --accent: #ff4b4b;
+      --accent-ink: #202020;
+      --accent-soft: rgba(255, 75, 75, 0.14);
+      --pill-bg: #2c2c2c;
+      --tab-bg: rgba(26, 26, 26, 0.88);
+      --shadow-window: 0 24px 60px rgba(0, 0, 0, 0.28);
+      --font-serif: 'STIX Two Text', Georgia, serif;
+      --font-sans: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    [data-theme="light"] {
+      --bg-page: #ffffff;
+      --bg-surface: #f7f7fb;
+      --bg-card: #f7f7f7;
+      --bg-elevated: #ffffff;
+      --border-subtle: #e4e4e7;
+      --border-card: #e4e4e7;
+      --ink-primary: #202020;
+      --ink-secondary: #6e6e73;
+      --ink-muted: #9c9ca1;
+      --pill-bg: #f7f7f7;
+      --tab-bg: rgba(255, 255, 255, 0.9);
+      --shadow-window: 0 12px 32px rgba(0, 0, 0, 0.06);
+    }
+
+    [data-palette="arctic"] {
+      --accent: #3b82f6;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+    }
+
+    [data-palette="lavender"] {
+      --accent: #8b5cf6;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(139, 92, 246, 0.14);
+    }
+
+    [data-palette="mint"] {
+      --accent: #10b981;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+    }
+
+    [data-palette="sunset"] {
+      --accent: #ff4b4b;
+      --accent-ink: #202020;
+      --accent-soft: rgba(255, 75, 75, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100dvh;
+      background: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 390px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-page);
+      position: relative;
+    }
+
+    /* Top 54px clear for status bar */
+    .status-spacer {
+      height: 54px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 24px 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    /* App Header */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 20px 16px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 400;
+      letter-spacing: -0.4px;
+      color: var(--ink-primary);
+    }
+
+    .rec-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 60px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .rec-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .rec-dot.live {
+      background: var(--accent);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    .rec-dot.paused {
+      background: var(--ink-secondary);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.7; }
+    }
+
+    /* Main Content Views */
+    .screen {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      padding: 0 20px 96px;
+      min-height: 0;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    /* RECORD SCREEN */
+    .transcript-card {
+      flex: 1;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 24px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      min-height: 340px;
+      max-height: calc(100dvh - 320px);
+      overflow-y: auto;
+      scroll-behavior: smooth;
+    }
+
+    .transcript-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .transcript-timer {
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .transcript-body {
+      font-size: 20px;
+      line-height: 1.5;
+      font-weight: 400;
+      color: var(--ink-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .transcript-line.provisional {
+      color: var(--ink-secondary);
+      transition: color 0.3s ease;
+    }
+
+    .transcript-empty {
+      margin: auto 0;
+      text-align: center;
+      color: var(--ink-secondary);
+      font-size: 16px;
+      line-height: 1.5;
+      padding: 24px 12px;
+    }
+
+    /* Waveform */
+    .wave-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 28px;
+      margin: 18px 0 14px;
+    }
+
+    .wave-stroke {
+      width: 3px;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--ink-muted);
+      transition: height 0.15s ease, background 0.2s ease;
+    }
+
+    .wave-bar.live .wave-stroke {
+      background: var(--accent);
+    }
+
+    /* Controls */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding-bottom: 8px;
+    }
+
+    .btn-round {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.18s ease;
+    }
+
+    .btn-round:active {
+      transform: scale(0.95);
+    }
+
+    .btn-record {
+      width: 76px;
+      height: 76px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn-round[hidden] {
+      display: none;
+    }
+
+    /* HISTORY SCREEN */
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 32px;
+      font-weight: 400;
+      letter-spacing: -0.6px;
+      margin-bottom: 16px;
+      color: var(--ink-primary);
+    }
+
+    .search-input {
+      width: 100%;
+      height: 44px;
+      border-radius: 60px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      padding: 0 18px;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      margin-bottom: 16px;
+      outline: none;
+    }
+
+    .search-input::placeholder {
+      color: var(--ink-secondary);
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .history-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+      min-height: 44px;
+      transition: background 0.15s ease;
+    }
+
+    .history-item:active {
+      background: var(--bg-card);
+    }
+
+    .history-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .history-title {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    .history-duration {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .history-snippet {
+      font-size: 14px;
+      line-height: 1.4;
+      color: var(--ink-secondary);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .history-date {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* DETAIL SCREEN */
+    .detail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 12px 0 4px;
+      background: none;
+      border: none;
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .detail-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .action-tile {
+      min-height: 48px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .ai-output {
+      margin-top: 14px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--ink-primary);
+    }
+
+    .ai-output ul {
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* SETTINGS SCREEN */
+    .settings-group {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .settings-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 12px;
+      display: block;
+    }
+
+    .theme-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .pill-btn {
+      min-height: 44px;
+      border-radius: 60px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: transparent;
+      font-weight: 500;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .palette-btn {
+      min-height: 48px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+      cursor: pointer;
+    }
+
+    .palette-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* BOTTOM TAB BAR */
+    .tab-bar {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 390px;
+      height: 76px;
+      background: var(--tab-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding-bottom: 12px;
+      z-index: 20;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    /* BOTTOM SHEET (Save / Export) */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 40;
+    }
+
+    .sheet-backdrop.open {
+      display: flex;
+    }
+
+    .sheet {
+      width: 100%;
+      max-width: 390px;
+      background: var(--bg-surface);
+      border-top-left-radius: 28px;
+      border-top-right-radius: 28px;
+      border: 1px solid var(--border-subtle);
+      padding: 20px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sheet-title {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      color: var(--ink-primary);
+    }
+
+    .sheet-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-primary {
+      min-height: 48px;
+      border-radius: 60px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      min-height: 48px;
+      border-radius: 60px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 92px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--ink-primary);
+      color: var(--bg-page);
+      padding: 10px 18px;
+      border-radius: 60px;
+      font-size: 14px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body data-theme="dark" data-palette="sunset">
+  <div class="app-shell">
+    <!-- Top 54px clear for status bar -->
+    <div class="status-spacer" aria-hidden="true">
+      <span>12:48</span>
+      <span>5G</span>
+    </div>
+
+    <header class="top-bar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+          <path d="M0 0H18V12L12 18H0V0Z" fill="currentColor" />
+        </svg>
+        <span class="brand-name">ECHOES</span>
+      </div>
+      <div class="rec-status" id="statusBadge">
+        <span class="rec-dot" id="statusDot"></span>
+        <span id="statusText">Ready</span>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: RECORD -->
+    <main class="screen active" id="screen-record">
+      <section class="transcript-card" id="transcriptCard" aria-live="polite">
+        <div class="transcript-meta">
+          <span id="sessionLabel">New recording</span>
+          <span class="transcript-timer" id="timerDisplay">00:00</span>
+        </div>
+        <div class="transcript-body" id="transcriptBody">
+          <p class="transcript-empty" id="emptyPrompt">Tap the microphone to start recording.</p>
+        </div>
+      </section>
+
+      <div class="wave-bar" id="waveBar" aria-hidden="true">
+        <span class="wave-stroke"></span><span class="wave-stroke"></span>
+        <span class="wave-stroke"></span><span class="wave-stroke"></span>
+        <span class="wave-stroke"></span><span class="wave-stroke"></span>
+        <span class="wave-stroke"></span><span class="wave-stroke"></span>
+        <span class="wave-stroke"></span><span class="wave-stroke"></span>
+        <span class="wave-stroke"></span><span class="wave-stroke"></span>
+      </div>
+
+      <div class="controls-row">
+        <button class="btn-round" id="pauseBtn" aria-label="Pause recording" hidden>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="9" y1="6" x2="9" y2="18" />
+            <line x1="15" y1="6" x2="15" y2="18" />
+          </svg>
+        </button>
+
+        <button class="btn-round btn-record" id="recordBtn" aria-label="Start recording">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="3" width="6" height="11" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+            <line x1="8" y1="21" x2="16" y2="21" />
+          </svg>
+        </button>
+
+        <button class="btn-round" id="stopBtn" aria-label="Finish recording" hidden>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+        </button>
+      </div>
+    </main>
+
+    <!-- SCREEN 2: HISTORY -->
+    <section class="screen" id="screen-history">
+      <h1 class="section-title">History</h1>
+      <input type="search" class="search-input" id="searchInput" placeholder="Search recordings..." aria-label="Search recordings" />
+      <div class="history-list" id="historyList"></div>
+    </section>
+
+    <!-- SCREEN 3: RECORD DETAIL -->
+    <section class="screen" id="screen-detail">
+      <div class="detail-header">
+        <button class="back-btn" id="detailBackBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          History
+        </button>
+        <span class="history-duration" id="detailDuration">01:24</span>
+      </div>
+      <h2 class="section-title" id="detailTitle" style="font-size: 26px; margin-bottom: 12px;">Product Kickoff</h2>
+      <div class="transcript-card" style="max-height: 240px;">
+        <div class="transcript-body" id="detailText" style="font-size: 16px;"></div>
+      </div>
+
+      <div class="detail-actions-grid">
+        <button class="action-tile" id="btnSummary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          Summary
+        </button>
+        <button class="action-tile" id="btnPoints">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6" />
+            <line x1="8" y1="12" x2="21" y2="12" />
+            <line x1="8" y1="18" x2="21" y2="18" />
+            <circle cx="4" cy="6" r="1" />
+            <circle cx="4" cy="12" r="1" />
+            <circle cx="4" cy="18" r="1" />
+          </svg>
+          Main points
+        </button>
+        <button class="action-tile" id="btnCopy">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+          </svg>
+          Copy
+        </button>
+        <button class="action-tile" id="btnExport">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Export
+        </button>
+      </div>
+      <div class="ai-output" id="aiOutput" hidden></div>
+    </section>
+
+    <!-- SCREEN 4: SETTINGS -->
+    <section class="screen" id="screen-settings">
+      <h1 class="section-title">Appearance</h1>
+
+      <div class="settings-group">
+        <span class="settings-label">Theme</span>
+        <div class="theme-pills">
+          <button class="pill-btn active" data-theme-opt="dark">Dark</button>
+          <button class="pill-btn" data-theme-opt="light">Light</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <span class="settings-label">Accent Palette</span>
+        <div class="palette-grid">
+          <button class="palette-btn" data-palette-opt="arctic">
+            <span class="swatch" style="background: #3b82f6;"></span>Arctic Blue
+          </button>
+          <button class="palette-btn" data-palette-opt="lavender">
+            <span class="swatch" style="background: #8b5cf6;"></span>Lavender
+          </button>
+          <button class="palette-btn" data-palette-opt="mint">
+            <span class="swatch" style="background: #10b981;"></span>Mint
+          </button>
+          <button class="palette-btn active" data-palette-opt="sunset">
+            <span class="swatch" style="background: #ff4b4b;"></span>Sunset
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTTOM TAB BAR -->
+    <nav class="tab-bar" aria-label="Main navigation">
+      <button class="tab-btn active" data-tab="record">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5 10a7 7 0 0 0 14 0" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+        </svg>
+        Record
+      </button>
+      <button class="tab-btn" data-tab="history">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <polyline points="12 7 12 12 15 14" />
+        </svg>
+        History
+      </button>
+      <button class="tab-btn" data-tab="settings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.09H21a2 2 0 0 1 0 4h-.09c-.63.07-1.14.49-1.51 1Z" />
+        </svg>
+        Appearance
+      </button>
+    </nav>
+
+    <!-- SAVE / EXPORT SHEET -->
+    <div class="sheet-backdrop" id="sheetBackdrop">
+      <div class="sheet" id="sheetContent"></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script>
+    const sampleLines = [
+      "Good morning! Let's discuss the new project.",
+      "I've already prepared a concept and some ideas.",
+      "We need to discuss the design requirements and timeline."
+    ];
+
+    const recordings = [
+      {
+        id: 1,
+        title: "Product Kickoff",
+        date: "Today, 11:20",
+        duration: "01:24",
+        text: "Good morning! Let's discuss the new project. I've already prepared a concept and some ideas. We need to discuss the design requirements and finalize the Android prototype by Friday.",
+        summary: "Team aligned on the new Android app concept, design requirements, and Friday prototype deadline.",
+        points: [
+          "Review initial concept and UI direction",
+          "Finalize design requirements",
+          "Deliver Android prototype by Friday"
+        ]
+      },
+      {
+        id: 2,
+        title: "Design Review",
+        date: "Yesterday, 16:45",
+        duration: "00:52",
+        text: "The transcript should be the hero of the recording screen. Keep the microphone and timer compact so the user can read comfortably.",
+        summary: "Prioritized live transcript readability with compact recording controls.",
+        points: [
+          "Make transcript the primary screen content",
+          "Keep microphone and timer compact"
+        ]
+      }
+    ];
+
+    let isRecording = false;
+    let isPaused = false;
+    let seconds = 0;
+    let timerInt = null;
+    let waveInt = null;
+    let lineIndex = 0;
+    let currentLines = [];
+    let activeRecordId = 1;
+
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const timerDisplay = document.getElementById("timerDisplay");
+    const transcriptBody = document.getElementById("transcriptBody");
+    const waveBar = document.getElementById("waveBar");
+    const waveStrokes = waveBar.querySelectorAll(".wave-stroke");
+    const recordBtn = document.getElementById("recordBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const sheetBackdrop = document.getElementById("sheetBackdrop");
+    const sheetContent = document.getElementById("sheetContent");
+    const toast = document.getElementById("toast");
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2000);
+    }
+
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, "0");
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    function updateWave() {
+      waveStrokes.forEach((s) => {
+        const h = isRecording && !isPaused ? Math.floor(6 + Math.random() * 20) : 6;
+        s.style.height = `${h}px`;
+      });
+    }
+
+    function appendNextLine() {
+      if (!isRecording || isPaused || lineIndex >= sampleLines.length) return;
+      const p = document.createElement("p");
+      p.className = "transcript-line provisional";
+      p.textContent = sampleLines[lineIndex];
+      transcriptBody.appendChild(p);
+      currentLines.push(sampleLines[lineIndex]);
+      lineIndex++;
+      setTimeout(() => p.classList.remove("provisional"), 600);
+      const card = document.getElementById("transcriptCard");
+      card.scrollTop = card.scrollHeight;
+    }
+
+    function startRecording() {
+      isRecording = true;
+      isPaused = false;
+      seconds = 0;
+      lineIndex = 0;
+      currentLines = [];
+      transcriptBody.innerHTML = "";
+      timerDisplay.textContent = "00:00";
+      statusDot.className = "rec-dot live";
+      statusText.textContent = "Recording";
+      waveBar.classList.add("live");
+      recordBtn.hidden = true;
+      pauseBtn.hidden = false;
+      stopBtn.hidden = false;
+
+      appendNextLine();
+      timerInt = setInterval(() => {
+        if (!isPaused) {
+          seconds++;
+          timerDisplay.textContent = formatTime(seconds);
+          if (seconds % 3 === 0) appendNextLine();
+        }
+      }, 1000);
+      waveInt = setInterval(updateWave, 160);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      statusDot.className = isPaused ? "rec-dot paused" : "rec-dot live";
+      statusText.textContent = isPaused ? "Paused" : "Recording";
+      waveBar.classList.toggle("live", !isPaused);
+      if (isPaused) updateWave();
+    }
+
+    function finishRecording() {
+      clearInterval(timerInt);
+      clearInterval(waveInt);
+      isRecording = false;
+      isPaused = false;
+      waveBar.classList.remove("live");
+      updateWave();
+      statusDot.className = "rec-dot";
+      statusText.textContent = "Ready";
+
+      sheetContent.innerHTML = `
+        <h3 class="sheet-title">Save recording?</h3>
+        <p style="font-size:14px;color:var(--ink-secondary);">Duration: ${formatTime(seconds)}</p>
+        <div class="sheet-actions">
+          <button class="btn-primary" id="saveSessionBtn">Save to History</button>
+          <button class="btn-secondary" id="discardSessionBtn">Discard</button>
+        </div>
+      `;
+      sheetBackdrop.classList.add("open");
+
+      document.getElementById("saveSessionBtn").onclick = () => {
+        const text = currentLines.join(" ") || "Empty recording.";
+        recordings.unshift({
+          id: Date.now(),
+          title: `Recording ${recordings.length + 1}`,
+          date: "Just now",
+          duration: formatTime(seconds),
+          text,
+          summary: text,
+          points: [text]
+        });
+        resetRecorder();
+        sheetBackdrop.classList.remove("open");
+        renderHistory();
+        showToast("Saved to History");
+      };
+
+      document.getElementById("discardSessionBtn").onclick = () => {
+        resetRecorder();
+        sheetBackdrop.classList.remove("open");
+      };
+    }
+
+    function resetRecorder() {
+      seconds = 0;
+      timerDisplay.textContent = "00:00";
+      transcriptBody.innerHTML = '<p class="transcript-empty">Tap the microphone to start recording.</p>';
+      recordBtn.hidden = false;
+      pauseBtn.hidden = true;
+      stopBtn.hidden = true;
+    }
+
+    recordBtn.addEventListener("click", startRecording);
+    pauseBtn.addEventListener("click", togglePause);
+    stopBtn.addEventListener("click", finishRecording);
+    sheetBackdrop.addEventListener("click", (e) => {
+      if (e.target === sheetBackdrop) sheetBackdrop.classList.remove("open");
+    });
+
+    // Navigation
+    function switchScreen(name) {
+      document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
+      document.getElementById(`screen-${name}`).classList.add("active");
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === name);
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchScreen(btn.dataset.tab);
+        if (btn.dataset.tab === "history") renderHistory();
+      });
+    });
+
+    // History
+    function renderHistory(filter = "") {
+      const list = document.getElementById("historyList");
+      const items = recordings.filter(
+        (r) =>
+          r.title.toLowerCase().includes(filter.toLowerCase()) ||
+          r.text.toLowerCase().includes(filter.toLowerCase())
+      );
+      list.innerHTML = items.length
+        ? items
+            .map(
+              (r) => `
+          <button class="history-item" data-id="${r.id}">
+            <div class="history-top">
+              <span class="history-title">${r.title}</span>
+              <span class="history-duration">${r.duration}</span>
+            </div>
+            <span class="history-snippet">${r.text}</span>
+            <span class="history-date">${r.date}</span>
+          </button>
+        `
+            )
+            .join("")
+        : '<p class="transcript-empty">No recordings found.</p>';
+
+      list.querySelectorAll(".history-item").forEach((el) => {
+        el.addEventListener("click", () => openDetail(Number(el.dataset.id)));
+      });
+    }
+
+    document.getElementById("searchInput").addEventListener("input", (e) => {
+      renderHistory(e.target.value);
+    });
+
+    function openDetail(id) {
+      const rec = recordings.find((r) => r.id === id);
+      if (!rec) return;
+      activeRecordId = id;
+      document.getElementById("detailTitle").textContent = rec.title;
+      document.getElementById("detailDuration").textContent = rec.duration;
+      document.getElementById("detailText").textContent = rec.text;
+      document.getElementById("aiOutput").hidden = true;
+      switchScreen("detail");
+    }
+
+    document.getElementById("detailBackBtn").addEventListener("click", () => switchScreen("history"));
+
+    document.getElementById("btnSummary").addEventListener("click", () => {
+      const rec = recordings.find((r) => r.id === activeRecordId);
+      const out = document.getElementById("aiOutput");
+      out.innerHTML = `<strong>Summary</strong><p style="margin-top:6px;">${rec.summary}</p>`;
+      out.hidden = false;
+    });
+
+    document.getElementById("btnPoints").addEventListener("click", () => {
+      const rec = recordings.find((r) => r.id === activeRecordId);
+      const out = document.getElementById("aiOutput");
+      out.innerHTML = `<strong>Main points</strong><ul style="margin-top:6px;">${rec.points
+        .map((p) => `<li>${p}</li>`)
+        .join("")}</ul>`;
+      out.hidden = false;
+    });
+
+    document.getElementById("btnCopy").addEventListener("click", () => {
+      const rec = recordings.find((r) => r.id === activeRecordId);
+      navigator.clipboard?.writeText(rec.text);
+      showToast("Copied to clipboard");
+    });
+
+    document.getElementById("btnExport").addEventListener("click", () => {
+      sheetContent.innerHTML = `
+        <h3 class="sheet-title">Export transcript</h3>
+        <div class="sheet-actions">
+          <button class="btn-secondary" onclick="exportFile('TXT')">Plain Text (.txt)</button>
+          <button class="btn-secondary" onclick="exportFile('MD')">Markdown (.md)</button>
+          <button class="btn-secondary" onclick="exportFile('DOCX')">Word Document (.docx)</button>
+        </div>
+      `;
+      sheetBackdrop.classList.add("open");
+    });
+
+    window.exportFile = (fmt) => {
+      sheetBackdrop.classList.remove("open");
+      showToast(`Exported as ${fmt}`);
+    };
+
+    // Appearance Settings
+    document.querySelectorAll("[data-theme-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.theme = btn.dataset.themeOpt;
+        document.querySelectorAll("[data-theme-opt]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+
+    document.querySelectorAll("[data-palette-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.body.dataset.palette = btn.dataset.paletteOpt;
+        document.querySelectorAll("[data-palette-opt]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
+
+    renderHistory();
+  </script>
+</body>
+</html>

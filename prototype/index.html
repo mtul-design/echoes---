@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" data-palette="lavender">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ECHOES — прототип</title>
+<script>
+  try {
+    var s = JSON.parse(localStorage.getItem('echoes.settings.v2') || '{}');
+    var t = s.theme || 'system';
+    document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+    document.documentElement.dataset.palette = s.palette || 'lavender';
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="stage">
+
+  <aside class="panel">
+    <div class="panel-title">ECHOES · прототип 0.1</div>
+    <p class="panel-note">Демо-переключатели состояний. Данные и настройки хранятся локально в браузере.</p>
+    <div class="panel-group" id="panelToggles"></div>
+    <div class="panel-group">
+      <button class="pbtn" data-act="demo-draft">Незавершённая запись</button>
+      <button class="pbtn" data-act="demo-audio-ask">Первый вопрос про аудио</button>
+      <button class="pbtn" data-act="clear-history">Пустая история</button>
+      <button class="pbtn" data-act="seed-history">Вернуть демо-записи</button>
+      <button class="pbtn" data-act="reset-all">Сбросить всё</button>
+    </div>
+    <p class="panel-note">Темы и палитры — в настройках приложения.</p>
+  </aside>
+
+  <div class="device">
+    <div class="app" id="app">
+
+      <div class="statusbar">
+        <span id="sbClock">9:41</span>
+        <div class="sb-right">
+          <span class="bars"><i></i><i></i><i></i><i></i></span>
+          <svg width="15" height="12" viewBox="0 0 15 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M1 4.2a9.5 9.5 0 0 1 13 0M3.6 7a5.8 5.8 0 0 1 7.8 0"/><circle cx="7.5" cy="10" r=".9" fill="currentColor" stroke="none"/></svg>
+          <span class="batt"></span>
+        </div>
+      </div>
+
+      <!-- HOME -->
+      <section class="screen active" id="s-home">
+        <div class="top">
+          <div class="brand"><span class="mark" data-ic="echo"></span>ECHOES</div>
+          <div class="spacer"></div>
+          <button class="iconbtn" data-act="go-history" aria-label="История"><span data-ic="clock"></span></button>
+          <button class="iconbtn" data-act="go-settings" aria-label="Настройки"><span data-ic="sliders"></span></button>
+        </div>
+
+        <div class="banner-off" id="offlineBanner"><span data-ic="wifiOff" data-size="15"></span>Нет подключения — текст сохранится на устройстве</div>
+        <div class="banner-inline" id="draftBanner">
+          <span data-ic="alert" data-size="16"></span>
+          <span>Незавершённая запись</span>
+          <button class="b-btn" data-act="restore-draft">Восстановить</button>
+          <button class="b-x" data-act="discard-draft" aria-label="Отменить"><span data-ic="close" data-size="14"></span></button>
+        </div>
+        <div class="banner-rec" id="recBanner">
+          <i class="dot"></i>
+          <span>Идёт запись · <b id="recBannerTime">00:00</b></span>
+          <button class="b-btn" data-act="resume-view">Вернуться</button>
+        </div>
+
+        <div class="home-idle" id="homeIdle">
+          <div class="hero">
+            <div class="mic-wrap">
+              <span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>
+              <button class="mic" data-act="start" aria-label="Начать запись"><span data-ic="mic" data-size="40"></span></button>
+            </div>
+            <h1>Голос становится текстом</h1>
+            <p class="lede">Нажмите на микрофон — ECHOES запишет и расшифрует речь в реальном времени.</p>
+            <div class="chips">
+              <span class="chip"><span class="dot-sm"></span>Авто‑язык</span>
+              <span class="chip" id="modeChip">Только текст</span>
+            </div>
+          </div>
+          <div id="lastRec"></div>
+        </div>
+
+        <div class="home-rec" id="homeRec">
+          <div class="rec-top">
+            <button class="rec-ico" data-act="minimize" aria-label="Свернуть запись"><span data-ic="back" data-size="20"></span></button>
+            <div class="rec-clock">
+              <div class="rec-time" id="recTimer">00:00</div>
+              <div class="rec-state"><i id="recDot"></i><span id="recStatus">Запись</span><span class="rec-badge" id="recBadge">Черновик · локально</span></div>
+            </div>
+            <button class="rec-ico" data-act="rec-menu" aria-label="Меню записи"><span data-ic="more" data-size="20"></span></button>
+          </div>
+
+          <div class="viz" id="viz">
+            <svg id="vizSvg" viewBox="0 0 390 150" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+
+          <div class="tr" id="trScroll">
+            <div class="tr-empty" id="trEmpty">
+              <b>Слушаем…</b>
+              <span>Говорите — текст будет собираться здесь</span>
+            </div>
+            <div id="trText"></div>
+          </div>
+
+          <div class="err-box" id="trErr">
+            <div class="eb-top"><span data-ic="alert" data-size="16"></span>Не удалось распознать</div>
+            <p>Проверьте подключение. Запись продолжается — текст восстановится, когда связь вернётся.</p>
+            <button data-act="retry-asr">Повторить</button>
+          </div>
+
+          <button class="jump" id="jumpBtn" data-act="jump-end"><span data-ic="down" data-size="14"></span>К последнему</button>
+
+          <div class="tr-gap"></div>
+
+          <div class="dock rec-dock">
+            <button class="cap ghost" id="pauseBtn" data-act="pause"><span data-ic="pause" data-size="16"></span><span>Пауза</span></button>
+            <button class="cap primary" data-act="stop"><span data-ic="stop" data-size="15"></span><span>Завершить</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- HISTORY -->
+      <section class="screen" id="s-history">
+        <div class="top">
+          <button class="iconbtn" data-act="back" aria-label="Назад"><span data-ic="back"></span></button>
+          <div class="h-title">История</div>
+          <div class="spacer"></div>
+          <span class="recchip" id="recChipHist"><i></i><span>00:00</span></span>
+          <button class="iconbtn" data-act="toggle-sort" id="sortBtn" aria-label="Сортировка"><span data-ic="sort"></span></button>
+        </div>
+        <div class="search">
+          <span data-ic="search" data-size="18"></span>
+          <input id="searchInput" type="search" placeholder="Поиск по названию и тексту" autocomplete="off">
+          <button class="x" id="clearSearch" data-act="clear-search" aria-label="Очистить"><span data-ic="close" data-size="13"></span></button>
+        </div>
+        <div class="hint" id="histMeta"></div>
+        <div class="list" id="histList"></div>
+      </section>
+
+      <!-- DETAIL -->
+      <section class="screen" id="s-detail">
+        <div class="top">
+          <button class="iconbtn" data-act="back" aria-label="Назад"><span data-ic="back"></span></button>
+          <div class="h-title">Запись</div>
+          <div class="spacer"></div>
+          <span class="recchip" id="recChipDetail"><i></i><span>00:00</span></span>
+          <button class="iconbtn" data-act="delete-current" aria-label="Удалить"><span data-ic="trash"></span></button>
+        </div>
+        <div class="scroll" id="detailBody"></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="screen" id="s-settings">
+        <div class="top">
+          <button class="iconbtn" data-act="back" aria-label="Назад"><span data-ic="back"></span></button>
+          <div class="h-title">Настройки</div>
+          <div class="spacer"></div>
+        </div>
+        <div class="scroll" id="settingsBody"></div>
+      </section>
+
+      <div class="overlay" id="overlay"></div>
+      <div class="sheet" id="sheet"></div>
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="viz.js"></script>
+<script src="app-core.js"></script>
+<script src="app-ui.js"></script>
+</body>
+</html>
