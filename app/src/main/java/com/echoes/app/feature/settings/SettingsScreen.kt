@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,7 +29,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -80,20 +78,30 @@ import com.echoes.app.ui.components.SegmentedControl
 import com.echoes.app.ui.components.SwitchRow
 import com.echoes.app.ui.theme.toUiPalette
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     settingsRepository: SettingsRepository,
     aiSettingsRepository: AiSettingsRepository,
     aiModelsRepository: AiModelsRepository,
+    speechSettingsRepository: AiSettingsRepository,
+    speechModelsRepository: AiModelsRepository,
     onBack: () -> Unit,
     onOpenSpike: (() -> Unit)?,
 ) {
     val viewModel: SettingsViewModel = viewModel(
-        factory = SettingsViewModel.factory(settingsRepository, aiSettingsRepository, aiModelsRepository),
+        factory = SettingsViewModel.factory(
+            settingsRepository,
+            aiSettingsRepository,
+            aiModelsRepository,
+            speechSettingsRepository,
+            speechModelsRepository,
+        ),
     )
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val aiSettings by viewModel.ai.collectAsStateWithLifecycle()
+    val speechSettings by viewModel.speech.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val soon = stringResource(R.string.coming_soon)
@@ -204,6 +212,37 @@ fun SettingsScreen(
                         checked = settings.autoTitle,
                         onCheckedChange = viewModel::setAutoTitle,
                     )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.mic_sensitivity),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = formatGain(settings.micGain),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.mic_sensitivity_sub),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = settings.micGain,
+                        onValueChange = viewModel::setMicGain,
+                        valueRange = 0.5f..1.5f,
+                        steps = 9,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 item {
@@ -226,7 +265,10 @@ fun SettingsScreen(
                 }
 
                 item {
-                    AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings)
+                    AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
+                }
+                item {
+                    AiSettingsSection(viewModel = viewModel, aiSettings = speechSettings, speech = true)
                 }
                 item {
                     SectionTitle(stringResource(R.string.data_section))
@@ -276,9 +318,14 @@ fun SettingsScreen(
     }
 }
 
+private fun formatGain(gain: Float): String = when {
+    gain > 1.001f -> "+${((gain - 1f) * 100).roundToInt()}%"
+    gain < 0.999f -> "−${((1f - gain) * 100).roundToInt()}%"
+    else -> "0%"
+}
+
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
+private fun SectionTitle(text: String) {    Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         letterSpacing = 1.2.sp,

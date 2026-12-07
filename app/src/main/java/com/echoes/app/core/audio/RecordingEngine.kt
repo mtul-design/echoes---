@@ -49,12 +49,14 @@ class RecordingEngine(
     private var paused = false
     private var baseMs = 0L
     private var startedAt = 0L
+    private var micGain = 1f
 
     suspend fun start(
         audioFile: File,
         language: String,
         transcriber: StreamingTranscriber?,
         transcriptId: String,
+        micGain: Float = 1f,
     ) {
         check(_state.value == RecordingState.Idle || _state.value is RecordingState.Error)
         _state.value = RecordingState.Preparing
@@ -65,6 +67,7 @@ class RecordingEngine(
         baseMs = 0
         this.audioFile = audioFile
         this.transcriptId = transcriptId
+        this.micGain = micGain.coerceIn(0.5f, 1.5f)
 
         try {
             withContext(Dispatchers.IO) {
@@ -171,6 +174,7 @@ class RecordingEngine(
             while (isActive && recording && !paused) {
                 val count = runCatching { source?.read(buffer) ?: 0 }.getOrDefault(0)
                 if (count > 0) {
+                    applyGain(buffer, count)
                     sink?.write(buffer, count)
                     transcriber?.accept(buffer.copyOf(count))
                     updateLevel(buffer, count)
@@ -211,6 +215,16 @@ class RecordingEngine(
                     _partial.value = ""
                 }
             }
+        }
+    }
+
+    private fun applyGain(buffer: ShortArray, count: Int) {
+        if (micGain == 1f) return
+        for (index in 0 until count) {
+            buffer[index] = (buffer[index] * micGain)
+                .toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
         }
     }
 

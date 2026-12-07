@@ -32,10 +32,14 @@
 - Для родительских строк использовать `@Upsert`, не `@Insert(REPLACE)` — REPLACE каскадно удаляет детей.
 - Движки за интерфейсами `StreamingTranscriber`, `FinalTranscriber`, `InsightGenerator`.
 - Vosk-модель распаковывается из `assets/models` в `filesDir` при первом использовании; сеть не нужна.
-- Live-черновик = Vosk small; точный финальный проход (Whisper/большая модель) ещё не реализован.
-- AI: список OpenAI-совместимых подключений (name, baseUrl, key, model); ключи и JSON
-  шифруются Android Keystore; модель выбирается из `/models` или пресета. Без
-  подключения — handoff в Claude/ChatGPT/Qwen/chooser. Результат в шторке, в Room не сохраняется.
+- Live-черновик = Vosk small; при сохранении можно отправить WAV в облачный
+  `/audio/transcriptions` (Whisper-совместимый), иначе сохраняется локальный текст.
+- Чувствительность микрофона: gain 0.5–1.5 в DataStore, применяется к PCM до Vosk и WAV.
+- AI: отдельные списки подключений для текста и STT; ключи и JSON шифруются Android Keystore;
+  модели грузятся из `/models` внутри окна настройки; пресеты Polza/OpenAI/Anthropic (текст)
+  и Polza/OpenAI/Groq (STT). Без текстового подключения — handoff в AI-приложение.
+- Экспорт TXT/MD/DOCX через FileProvider + системный «Поделиться» сразу после выбора формата.
+- UI-кнопки — pill (CircleShape); волны/спектр повторяют формулы прототипа.
 - Лаунчер: adaptive icon с 5-полосным waveform; minSdk 31.
 
 ## Code style and rules

@@ -8,6 +8,7 @@ import com.echoes.app.core.ai.AiConnection
 import com.echoes.app.core.ai.AiSettings
 import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.ai.AiModel
+import com.echoes.app.core.ai.AiModelKind
 import com.echoes.app.core.ai.AiModelsRepository
 import com.echoes.app.core.ai.AiModelsResult
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,8 @@ class SettingsViewModelTest {
         Dispatchers.setMain(dispatcher)
         viewModel = SettingsViewModel(
             FakeSettingsRepository(),
+            FakeAiSettingsRepository(),
+            FakeAiModelsRepository(),
             FakeAiSettingsRepository(),
             FakeAiModelsRepository(),
         )
@@ -98,7 +101,10 @@ private class FakeAiSettingsRepository : AiSettingsRepository {
 }
 
 private class FakeAiModelsRepository : AiModelsRepository {
-    override suspend fun fetchModels(connection: AiConnection): AiModelsResult = AiModelsResult.Success(
+    override suspend fun fetchModels(
+        connection: AiConnection,
+        kind: AiModelKind,
+    ): AiModelsResult = AiModelsResult.Success(
         listOf(AiModel("openai/gpt-4o-mini", "GPT-4o mini")),
     )
 }

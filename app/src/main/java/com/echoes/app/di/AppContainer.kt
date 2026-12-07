@@ -6,6 +6,7 @@ import com.echoes.app.core.audio.RecordingController
 import com.echoes.app.core.ai.AiClient
 import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.ai.AiSettingsStore
+import com.echoes.app.core.ai.SttClient
 import com.echoes.app.core.data.DataStoreSettingsRepository
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
@@ -33,10 +34,18 @@ class AppContainer(context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val aiSettingsRepository: AiSettingsRepository = AiSettingsStore(appContext)
     val aiClient: AiClient = AiClient(aiSettingsRepository)
+    val speechSettingsRepository: AiSettingsRepository = AiSettingsStore(
+        context = appContext,
+        prefsName = "echoes_stt",
+        keyAlias = "echoes_stt_key",
+    )
+    val sttClient: SttClient = SttClient(speechSettingsRepository)
     val recordingController: RecordingController = RecordingController(
         context = appContext,
         sessionRepository = sessionRepository,
         settingsRepository = settingsRepository,
+        speechRepository = speechSettingsRepository,
+        sttClient = sttClient,
         modelManager = VoskModelManager(appContext),
         scope = appScope,
     )

@@ -43,6 +43,7 @@ data class Settings(
     val saveAudio: Boolean = true,
     val autoTitle: Boolean = true,
     val viz: VizStyle = VizStyle.WAVES,
+    val micGain: Float = 1f,
     val audioAsked: Boolean = false,
 )
 

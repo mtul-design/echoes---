@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -96,11 +97,11 @@ fun DetailScreen(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val copied = stringResource(R.string.copied)
-    val soon = stringResource(R.string.export_soon)
 
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var deleteOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
     var aiHandoff by remember { mutableStateOf<AiAction?>(null) }
     var aiResult by remember { mutableStateOf<AiAction?>(null) }
 
@@ -244,7 +245,7 @@ fun DetailScreen(
                             label = stringResource(R.string.export),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Toast.makeText(context, soon, Toast.LENGTH_SHORT).show()
+                            exportOpen = true
                         }
                     }
 
@@ -396,6 +397,18 @@ fun DetailScreen(
             },
         )
     }
+
+    if (exportOpen) {
+        session?.let { current ->
+            ExportSheet(
+                title = current.title,
+                text = current.text,
+                createdAt = current.createdAt,
+                durationMs = current.durationMs,
+                onDismiss = { exportOpen = false },
+            )
+        }
+    }
 }
 
 @Composable
@@ -407,7 +420,7 @@ private fun ActionButton(
 ) {
     GlassSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(15.dp),
+        shape = CircleShape,
         contentPadding = PaddingValues(vertical = 10.dp),
         modifier = modifier,
     ) {
@@ -441,7 +454,7 @@ private fun AiButton(
 ) {
     GlassSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(15.dp),
+        shape = CircleShape,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
         modifier = modifier,
     ) {

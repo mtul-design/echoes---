@@ -4,9 +4,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedOutputStream
+import java.io.DataOutputStream
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 sealed interface AiResult {
     data class Success(val text: String) : AiResult
@@ -14,25 +18,35 @@ sealed interface AiResult {
     data object NotConfigured : AiResult
 }
 
+sealed interface SttResult {
+    data class Success(val text: String) : SttResult
+    data class Error(val message: String) : SttResult
+}
+
 class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsRepository {
-    override suspend fun fetchModels(connection: AiConnection): AiModelsResult = withContext(Dispatchers.IO) {
+    override suspend fun fetchModels(
+        connection: AiConnection,
+        kind: AiModelKind,
+    ): AiModelsResult = withContext(Dispatchers.IO) {
         try {
-            val connectionUrl = "${connection.baseUrl.trimEnd('/')}/models?type=chat"
-            val connectionRequest = (URL(connectionUrl).openConnection() as HttpURLConnection).apply {
+            val type = when {
+                connection.isPolza() && kind == AiModelKind.SPEECH -> "?type=audio"
+                connection.isPolza() -> "?type=chat"
+                else -> ""
+            }
+            val request = (URL("${connection.baseUrl.trimEnd('/')}/models$type").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 20_000
                 readTimeout = 30_000
-                if (connection.apiKey.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer ${connection.apiKey}")
-                }
+                applyAuth(connection)
             }
             try {
-                val code = connectionRequest.responseCode
+                val code = request.responseCode
                 if (code !in 200..299) {
-                    connectionRequest.errorStream?.close()
-                    return@withContext AiModelsResult.Error(friendlyModelsError(code))
+                    request.errorStream?.close()
+                    return@withContext AiModelsResult.Error(friendlyHttpError(code))
                 }
-                val response = connectionRequest.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val response = request.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val root = runCatching { JSONObject(response) }.getOrNull()
                 val array = root?.optJSONArray("data")
                     ?: runCatching { JSONArray(response) }.getOrNull()
@@ -42,15 +56,17 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                         val item = array.optJSONObject(index) ?: continue
                         val id = item.optString("id").trim()
                         if (id.isBlank()) continue
-                        val type = item.optString("type")
-                        if (type.isNotBlank() && type != "chat") continue
-                        val name = item.optString("name").trim().ifBlank { id }
+                        val modelType = item.optString("type").trim()
+                        if (modelType.isNotBlank() && !modelType.allowedFor(kind)) continue
+                        val name = item.optString("display_name").trim()
+                            .ifBlank { item.optString("name").trim() }
+                            .ifBlank { id }
                         add(AiModel(id = id, name = name))
                     }
                 }
                 AiModelsResult.Success(models)
             } finally {
-                connectionRequest.disconnect()
+                request.disconnect()
             }
         } catch (error: IOException) {
             AiModelsResult.Error("Нет соединения с AI-сервисом. Проверьте интернет.")
@@ -81,6 +97,9 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
     }
 
     private fun request(connection: AiConnection, prompt: String): String {
+        if (connection.isAnthropic()) {
+            return requestAnthropic(connection, prompt)
+        }
         val body = JSONObject()
             .put("model", connection.model.ifBlank { AiSettings.DEFAULT_MODEL })
             .put("temperature", 0.2)
@@ -100,26 +119,25 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                     ),
             )
 
-        val connectionUrl = "${connection.baseUrl.trimEnd('/')}/chat/completions"
-        val connectionRequest = (URL(connectionUrl).openConnection() as HttpURLConnection).apply {
+        val request = (URL("${connection.baseUrl.trimEnd('/')}/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 60_000
             doOutput = true
-            setRequestProperty("Authorization", "Bearer ${connection.apiKey}")
+            applyAuth(connection)
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
         }
 
         try {
-            connectionRequest.outputStream.use { output ->
+            request.outputStream.use { output ->
                 output.write(body.toString().toByteArray(Charsets.UTF_8))
             }
-            val code = connectionRequest.responseCode
+            val code = request.responseCode
             if (code !in 200..299) {
-                connectionRequest.errorStream?.close()
-                throw IllegalStateException(friendlyError(code))
+                request.errorStream?.close()
+                throw IllegalStateException(friendlyHttpError(code))
             }
-            val response = connectionRequest.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val response = request.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val root = JSONObject(response)
             return root.optJSONArray("choices")
                 ?.optJSONObject(0)
@@ -128,25 +146,78 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                 .orEmpty()
                 .trim()
         } finally {
-            connectionRequest.disconnect()
+            request.disconnect()
         }
     }
 
-    private fun friendlyError(code: Int): String = when (code) {
-        401, 403 -> "Ключ Polza AI не подошёл или доступ запрещён."
-        402 -> "На балансе Polza AI недостаточно средств."
-        408 -> "Polza AI не ответил вовремя. Попробуйте ещё раз."
+    private fun requestAnthropic(connection: AiConnection, prompt: String): String {
+        val body = JSONObject()
+            .put("model", connection.model)
+            .put("max_tokens", 1_200)
+            .put("temperature", 0.2)
+            .put("system", SYSTEM_PROMPT)
+            .put(
+                "messages",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("content", prompt),
+                ),
+            )
+
+        val request = (URL("${connection.baseUrl.trimEnd('/')}/messages").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            doOutput = true
+            applyAuth(connection)
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+
+        try {
+            request.outputStream.use { output ->
+                output.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = request.responseCode
+            if (code !in 200..299) {
+                request.errorStream?.close()
+                throw IllegalStateException(friendlyHttpError(code))
+            }
+            val response = request.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val content = JSONObject(response).optJSONArray("content") ?: return ""
+            return buildString {
+                for (index in 0 until content.length()) {
+                    val block = content.optJSONObject(index) ?: continue
+                    if (block.optString("type") == "text") append(block.optString("text"))
+                }
+            }.trim()
+        } finally {
+            request.disconnect()
+        }
+    }
+
+    private fun HttpURLConnection.applyAuth(connection: AiConnection) {
+        if (connection.isAnthropic()) {
+            setRequestProperty("x-api-key", connection.apiKey)
+            setRequestProperty("anthropic-version", "2023-06-01")
+        } else {
+            setRequestProperty("Authorization", "Bearer ${connection.apiKey}")
+        }
+    }
+
+    private fun String.allowedFor(kind: AiModelKind): Boolean = when (kind) {
+        AiModelKind.TEXT -> this == "chat" || this == "model"
+        AiModelKind.SPEECH -> this == "audio" || this == "transcription" || this == "speech" || this == "model"
+    }
+
+    private fun friendlyHttpError(code: Int): String = when (code) {
+        401, 403 -> "Ключ не подошёл или доступ запрещён."
+        402 -> "На балансе провайдера недостаточно средств."
+        408 -> "Сервис не ответил вовремя. Попробуйте ещё раз."
         413 -> "Текст слишком длинный для выбранной модели."
         429 -> "Слишком много запросов. Попробуйте через минуту."
         500, 502, 503 -> "Сервис AI временно недоступен."
         else -> "Не удалось получить ответ. Проверьте ключ и модель."
-    }
-
-    private fun friendlyModelsError(code: Int): String = when (code) {
-        401, 403 -> "Ключ Polza AI не подошёл или доступ запрещён."
-        429 -> "Слишком много запросов. Попробуйте через минуту."
-        500, 502, 503 -> "Сервис Polza AI временно недоступен."
-        else -> "Не удалось загрузить список моделей."
     }
 
     companion object {
@@ -155,3 +226,99 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                 "не добавляй факты, которых в ней нет."
     }
 }
+
+class SttClient(private val settingsStore: AiSettingsRepository) {
+    suspend fun transcribe(
+        connection: AiConnection,
+        file: File,
+        language: String,
+    ): SttResult = withContext(Dispatchers.IO) {
+        if (!file.exists()) {
+            return@withContext SttResult.Error("Аудиофайл не найден.")
+        }
+        if (file.length() > MAX_BYTES) {
+            return@withContext SttResult.Error(
+                "Аудио слишком длинное для облачной расшифровки (лимит ~15 МБ). " +
+                    "Сохранён текст встроенной модели.",
+            )
+        }
+        try {
+            val boundary = "Echoes${UUID.randomUUID().toString().replace("-", "")}"
+            val request = (URL("${connection.baseUrl.trimEnd('/')}/audio/transcriptions").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 20_000
+                readTimeout = 180_000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer ${connection.apiKey}")
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            }
+            try {
+                DataOutputStream(BufferedOutputStream(request.outputStream)).use { output ->
+                    output.writeField(boundary, "model", connection.model)
+                    output.writeField(boundary, "response_format", "json")
+                    if (language.isNotBlank() && language != "auto") {
+                        output.writeField(boundary, "language", language)
+                    }
+                    output.writeFile(boundary, "file", file)
+                    output.writeBytes("--$boundary--\r\n")
+                    output.flush()
+                }
+                val code = request.responseCode
+                if (code !in 200..299) {
+                    request.errorStream?.close()
+                    return@withContext SttResult.Error(
+                        "Не удалось соединиться с сервером транскрибации. " +
+                            "Сохранён текст встроенной модели.",
+                    )
+                }
+                val response = request.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val text = runCatching { JSONObject(response).optString("text") }
+                    .getOrElse { response }
+                    .trim()
+                if (text.isBlank()) {
+                    SttResult.Error(
+                        "Сервер транскрибации вернул пустой текст. Сохранён текст встроенной модели.",
+                    )
+                } else {
+                    SttResult.Success(text)
+                }
+            } finally {
+                request.disconnect()
+            }
+        } catch (error: IOException) {
+            SttResult.Error(
+                "Не удалось соединиться с сервером транскрибации. Сохранён текст встроенной модели.",
+            )
+        } catch (error: Throwable) {
+            SttResult.Error(
+                (error.message?.takeIf { it.isNotBlank() }
+                    ?: "Ошибка облачной транскрибации") +
+                    ". Сохранён текст встроенной модели.",
+            )
+        }
+    }
+
+    private fun DataOutputStream.writeField(boundary: String, name: String, value: String) {
+        writeBytes("--$boundary\r\n")
+        writeBytes("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
+        writeBytes("$value\r\n")
+    }
+
+    private fun DataOutputStream.writeFile(boundary: String, name: String, file: File) {
+        writeBytes("--$boundary\r\n")
+        writeBytes("Content-Disposition: form-data; name=\"$name\"; filename=\"${file.name}\"\r\n")
+        writeBytes("Content-Type: audio/wav\r\n\r\n")
+        file.inputStream().use { input -> input.copyTo(this) }
+        writeBytes("\r\n")
+    }
+
+    companion object {
+        private const val MAX_BYTES = 15L * 1024 * 1024
+    }
+}
+
+internal fun AiConnection.isAnthropic(): Boolean =
+    baseUrl.contains("anthropic.com", ignoreCase = true)
+
+internal fun AiConnection.isPolza(): Boolean =
+    baseUrl.contains("polza.ai", ignoreCase = true)

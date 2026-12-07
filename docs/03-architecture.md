@@ -177,11 +177,15 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 
 ## 7. ИИ
 
-- `AiClient` (OpenAI-compatible) + `AiHandoffSheet`.
+- `AiClient`: OpenAI-compatible `/chat/completions` и Anthropic `/messages`;
+  `SttClient`: `/audio/transcriptions` (multipart WAV).
 - `AiSettingsStore`: список `AiConnection(id, name, baseUrl, apiKey, model)` в одном
   JSON, зашифрованном AES-GCM через Android Keystore; в DataStore/Room/логах ключа нет.
-- UI: компактный список подключений, «Добавить API текстовой модели», раскрытие/сворачивание,
-  выбор активного, редактирование, удаление; список моделей из `${baseUrl}/models` и пресеты.
+  Отдельный store для текстовых и STT-подключений.
+- UI: компактный список подключений, «Добавить API текстовой модели» и «Добавить API
+  модели транскрибации», раскрытие/сворачивание, выбор активного, редактирование, удаление;
+  кнопка «Загрузить модели» внутри окна настройки, поиск и выбор одной модели.
+- Пресеты провайдеров: текст — Polza AI, OpenAI, Anthropic; STT — Polza AI, OpenAI, Groq.
 - С подключением «Саммари»/«Главное» выполняются в приложении и показываются в шторке;
   без подключения — handoff в установленное AI-приложение или системный chooser.
 - Промпт строится `buildAiPrompt`; оригинальный текст не меняется.
@@ -192,14 +196,13 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 
 ## 8. Экспорт
 
-- `TranscriptExporter` создаёт `ExportedFile(name, mime, bytes)`.
+- `SessionExporter` создаёт файл в `cacheDir/exports`.
 - TXT — UTF-8 текст.
 - MD — заголовок, дата, длительность, текст.
 - DOCX — минимальный OOXML zip: `[Content_Types].xml`, `_rels/.rels`,
-  `word/document.xml`; заголовок, дата, абзацы, поля. Без Apache POI.
-- Сохранение: `ActivityResultContracts.CreateDocument` (SAF).
-- Шаринг: FileProvider + `ACTION_SEND`; MIME по формату.
-- Саммари/главное — отдельный MD из карточки.
+  `word/document.xml`; заголовок, дата, абзацы. Без Apache POI.
+- Шаринг: FileProvider + `ACTION_SEND`; системный chooser открывается сразу после экспорта.
+- Саммари/главное — отдельный MD из карточки (следующий этап).
 
 ## 9. Разрешения и фон
 

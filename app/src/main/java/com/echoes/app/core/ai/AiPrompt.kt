@@ -8,7 +8,7 @@ enum class AiAction {
 fun buildAiPrompt(action: AiAction, transcript: String): String = when (action) {
     AiAction.SUMMARY ->
         "Сделай краткое саммари этой транскрибации. Сохрани основной смысл и факты, " +
-            "не добавляй ничего от себя. Верни 3–5 связных предложений.\n\n" +
+            "не добавляй ничего от себя.\n\n" +
             "Транскрибация:\n$transcript"
     AiAction.HIGHLIGHTS ->
         "Выдели главное из этой транскрибации. Верни маркированный список: каждый пункт — " +

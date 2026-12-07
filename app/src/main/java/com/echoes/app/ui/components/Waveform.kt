@@ -1,23 +1,26 @@
 package com.echoes.app.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.echoes.app.core.model.VizStyle
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -25,65 +28,144 @@ import kotlin.math.sin
 fun Waveform(
     level: Float,
     active: Boolean,
+    viz: VizStyle,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "waveform")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(3_400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "wavePhase",
-    )
+    var seconds by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now -> seconds = ((now - start) / 1_000_000_000.0).toFloat() }
+        }
+    }
+
     val accent = MaterialTheme.colorScheme.primary
     val accent2 = MaterialTheme.colorScheme.secondary
 
     Canvas(modifier) {
-        val width = size.width
-        val height = size.height
-        val centerY = height / 2f
-        val spread = height * 0.28f
-        val lvl = if (active) level.coerceIn(0.03f, 1f) else 0.035f
-        val count = 18
-
-        for (index in 0 until count) {
-            val offset = -1f + 2f * index / (count - 1)
-            val edge = abs(offset)
-            val edgeFactor = (1f - edge).toDouble().pow(1.15).toFloat()
-            val amplitude = height * 0.16f *
-                (0.25f + 0.75f * edgeFactor) *
-                (0.2f + 1.35f * lvl)
-
-            val path = Path()
-            var x = 0f
-            while (x <= width) {
-                val u = x / width
-                val envelope = sin(PI * u).pow(1.1).toFloat()
-                val y = centerY +
-                    offset * spread * envelope +
-                    amplitude * envelope * sin(u * (2 * PI).toFloat() * 1.25f + phase + index * 0.12f) +
-                    amplitude * 0.3f * envelope * sin(u * (2 * PI).toFloat() * 2.6f - phase * 1.15f + index * 0.2f)
-                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-                x += 6f
-            }
-
-            drawPath(
-                path = path,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        accent.copy(alpha = 0f),
-                        accent,
-                        accent2,
-                        accent.copy(alpha = 0f),
-                    ),
-                ),
-                style = Stroke(
-                    width = (2.1f - edge * 1.0f).dp.toPx(),
-                    cap = StrokeCap.Round,
-                ),
-            )
+        val visual = if (active) (level * 5f).coerceIn(0.04f, 1f) else 0.035f
+        val lv = visual.pow(0.7f)
+        when (viz) {
+            VizStyle.WAVES -> drawWaves(lv, seconds, accent, accent2)
+            VizStyle.SPECTRUM -> drawSpectrum(lv, seconds, accent, accent2)
         }
     }
 }
+
+private fun DrawScope.drawWaves(
+    lv: Float,
+    t: Float,
+    accent: Color,
+    accent2: Color,
+) {
+    val width = size.width
+    val height = size.height
+    val scale = height / 150f
+    val base = height / 2f + sin(t * 0.55f) * 2f * lv * scale
+    val spread = 44f * scale
+    val count = 18
+    val brush = waveBrush(width, accent, accent2)
+    val paths = ArrayList<Pair<Path, Float>>(count)
+
+    repeat(count) { index ->
+        val off = -1f + 2f * index / (count - 1)
+        val edge = abs(off)
+        val ampF = 0.3f + 0.7f * (1f - edge).pow(1.6f)
+        val amplitude = 30f * scale * ampF * lv + 0.7f
+        val phase = index * 0.14f
+        val path = Path()
+        var x = 0f
+        while (x <= width) {
+            val u = x / width
+            val env = sin(PI * u).pow(1.15).toFloat()
+            val y = base +
+                off * spread * env +
+                amplitude * env *
+                sin(u * (2 * PI).toFloat() * (1.3f + index * 0.02f) + t * (0.85f + index * 0.02f) + phase) +
+                amplitude * 0.32f * env *
+                sin(u * (2 * PI).toFloat() * (2.7f + index * 0.04f) - t * 1.1f + phase * 1.4f)
+            if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+            x += 5f * scale
+        }
+        val opacity = ((0.07f + 0.93f * (1f - edge).pow(1.6f)) * (0.4f + 0.6f * lv) * 1.25f)
+            .coerceIn(0f, 1f)
+        paths.add(path to opacity)
+    }
+
+    paths.getOrNull(count / 2)?.let { (path, _) ->
+        drawPath(
+            path = path,
+            brush = brush,
+            alpha = (0.10f + 0.24f * lv).coerceIn(0f, 0.4f),
+            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round),
+        )
+    }
+
+    paths.forEachIndexed { index, (path, opacity) ->
+        val edge = abs(-1f + 2f * index / (count - 1))
+        drawPath(
+            path = path,
+            brush = brush,
+            alpha = opacity,
+            style = Stroke(
+                width = (1.95f - 1.05f * edge).dp.toPx(),
+                cap = StrokeCap.Round,
+            ),
+        )
+    }
+}
+
+private fun DrawScope.drawSpectrum(
+    lv: Float,
+    t: Float,
+    accent: Color,
+    accent2: Color,
+) {
+    val width = size.width
+    val height = size.height
+    val scale = height / 150f
+    val centerY = height / 2f
+    val level = lv.coerceAtLeast(0.08f)
+    val count = 58
+    val pad = 26f * scale
+    val gap = (width - pad * 2) / (count - 1)
+    val path = Path()
+
+    repeat(count) { index ->
+        val u = index / (count - 1f)
+        val edge = sin(PI * u).pow(0.6).toFloat()
+        val hump = exp(-((u - 0.5f) / 0.13f).pow(2)) * 1.15f +
+            exp(-((u - 0.25f) / 0.085f).pow(2)) * 0.46f +
+            exp(-((u - 0.75f) / 0.085f).pow(2)) * 0.42f +
+            0.05f
+        val wobble = 0.58f + 0.42f * sin(index * 0.6f + t * 1.7f) * sin(index * 0.19f - t * 0.6f)
+        val bar = 1.4f * scale + 48f * scale * level * hump * edge * wobble
+        val x = pad + index * gap
+        path.moveTo(x, centerY - bar)
+        path.lineTo(x, centerY + bar)
+    }
+
+    val brush = waveBrush(width, accent, accent2)
+    drawPath(
+        path = path,
+        brush = brush,
+        alpha = 0.4f,
+        style = Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round),
+    )
+    drawPath(
+        path = path,
+        brush = brush,
+        style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round),
+    )
+}
+
+private fun waveBrush(width: Float, accent: Color, accent2: Color): Brush =
+    Brush.horizontalGradient(
+        0f to Color.Transparent,
+        0.05f to accent,
+        0.5f to accent2,
+        0.95f to accent,
+        1f to Color.Transparent,
+        startX = 0f,
+        endX = width,
+    )

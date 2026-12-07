@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +37,9 @@ fun EchoPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
+    loading: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(19.dp)
+    val shape = CircleShape
     Button(
         onClick = onClick,
         modifier = modifier
@@ -50,7 +53,7 @@ fun EchoPrimaryButton(
                     ),
                 ),
             ),
-        enabled = enabled,
+        enabled = enabled && !loading,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
@@ -60,11 +63,19 @@ fun EchoPrimaryButton(
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
-        if (leadingIcon != null) {
-            Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(17.dp))
-            Spacer(Modifier.width(7.dp))
+        if (loading) {
+            CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+            }
+            Text(text)
         }
-        Text(text)
     }
 }
 
@@ -74,8 +85,9 @@ fun EchoGhostButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    leadingIcon: ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(19.dp)
+    val shape = CircleShape
     Button(
         onClick = onClick,
         modifier = modifier.height(54.dp),
@@ -92,6 +104,10 @@ fun EchoGhostButton(
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
+        if (leadingIcon != null) {
+            Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(7.dp))
+        }
         Text(text)
     }
 }
@@ -103,7 +119,7 @@ fun GlassIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = CircleShape
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     IconButton(
         onClick = onClick,

@@ -29,6 +29,8 @@
     <string name="save_audio_sub">Дорожка рядом с транскрибацией</string>
     <string name="auto_title">Автоназвание</string>
     <string name="auto_title_sub">По первым словам записи</string>
+    <string name="mic_sensitivity">Чувствительность микрофона</string>
+    <string name="mic_sensitivity_sub">Тише или громче речь для распознавания, от −50% до +50%</string>
     <string name="animation_section">Анимация записи</string>
     <string name="viz_waves">Волны</string>
     <string name="viz_spectrum">Спектр</string>
@@ -84,6 +86,10 @@
     <string name="copy">Копировать</string>
     <string name="share">Поделиться</string>
     <string name="export">Экспорт</string>
+    <string name="export_hint">Выберите формат — сразу откроется меню «Поделиться», чтобы отправить файл себе или другим.</string>
+    <string name="export_txt">Обычный текст</string>
+    <string name="export_markdown">Markdown</string>
+    <string name="export_docx">Word (DOCX)</string>
     <string name="delete">Удалить</string>
     <string name="cancel">Отмена</string>
     <string name="delete_title">Удалить запись?</string>
@@ -105,7 +111,6 @@
     <string name="ai_copy">Скопировать промпт</string>
     <string name="ai_copied">Промпт скопирован — вставьте в чат</string>
     <string name="ai_draft_warning">Текст не проверен — возможны неточности</string>
-    <string name="export_soon">Экспорт появится следующим шагом</string>
     <string name="ai_thinking">Считаем…</string>
     <string name="ai_retry">Повторить</string>
     <string name="ai_handoff">Открыть в AI-приложении</string>
@@ -113,8 +118,17 @@
     <string name="ai_close">Закрыть</string>
     <string name="ai_copy_result">Скопировать ответ</string>
     <string name="ai_result_copied">Ответ скопирован</string>
-    <string name="ai_settings_title">AI-обработка</string>
-    <string name="ai_settings_hint">Вставьте ключ Polza AI, чтобы саммари и главное считались в приложении. Без ключа они откроются в выбранном AI-приложении.</string>
+    <string name="ai_settings_title">Текстовая модель</string>
+    <string name="ai_settings_hint">Саммари и главное считаются в приложении, если добавлен API. Без подключения откроется AI-приложение.</string>
+    <string name="ai_provider_presets">Провайдер</string>
+    <string name="ai_choose_one">Выберите одну модель</string>
+    <string name="ai_no_models_found">Ничего не найдено</string>
+    <string name="stt_settings_title">Модель транскрибации</string>
+    <string name="stt_settings_hint">Подключите API распознавания речи (Whisper и совместимые). Без подключения работает встроенная модель.</string>
+    <string name="stt_add_connection">Добавить API модели транскрибации</string>
+    <string name="stt_no_connections">Встроенная модель работает всегда. Подключение добавит облачную расшифровку при сохранении.</string>
+    <string name="stt_transcribing">Расшифровываем…</string>
+    <string name="stt_error_title">Облачная расшифровка</string>
     <string name="ai_key_label">API-ключ Polza AI</string>
     <string name="ai_key_saved">Ключ сохранён</string>
     <string name="ai_model_label">Модель</string>

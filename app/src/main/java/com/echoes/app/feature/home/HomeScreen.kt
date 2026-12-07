@@ -136,7 +136,7 @@ fun HomeScreen(
             if (showRecordingBanner) {
                 GlassSurface(
                     onClick = onReturnToRecording,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
                     modifier = Modifier
                         .fillMaxWidth()

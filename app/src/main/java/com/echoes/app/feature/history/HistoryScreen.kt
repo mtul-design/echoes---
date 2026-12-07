@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +63,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.echoes.app.R
 import com.echoes.app.core.data.SessionRepository
+import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.feature.detail.ExportSheet
 import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -71,6 +74,8 @@ import com.echoes.app.ui.components.StatusBadge
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralRecords
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,13 +89,14 @@ fun HistoryScreen(
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var more by remember { mutableStateOf<SessionSummary?>(null) }
+    var exportTarget by remember { mutableStateOf<Session?>(null) }
     var renameTarget by remember { mutableStateOf<SessionSummary?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<SessionSummary?>(null) }
 
-    val comingSoon = stringResource(R.string.coming_soon)
     val copied = stringResource(R.string.copied)
     val toTrash = stringResource(R.string.to_trash)
     val renameDone = stringResource(R.string.rename_done)
@@ -225,8 +231,11 @@ fun HistoryScreen(
                     more = null
                 }
                 SheetAction(Icons.Rounded.Download, stringResource(R.string.export)) {
-                    Toast.makeText(context, comingSoon, Toast.LENGTH_SHORT).show()
                     more = null
+                    scope.launch {
+                        val session = sessionRepository.observeSession(session.id).first()
+                        if (session != null) exportTarget = session
+                    }
                 }
                 SheetAction(Icons.Rounded.DeleteOutline, stringResource(R.string.delete), danger = true) {
                     deleteTarget = session

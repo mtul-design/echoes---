@@ -10,15 +10,17 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
@@ -61,13 +63,21 @@ import com.echoes.app.ui.components.GlassSurface
 fun AiSettingsSection(
     viewModel: SettingsViewModel,
     aiSettings: AiSettings,
+    speech: Boolean,
 ) {
     var expandedId by remember { mutableStateOf(aiSettings.selected?.id) }
     var editorOpen by remember { mutableStateOf(false) }
     var editorTarget by remember { mutableStateOf<AiConnection?>(null) }
-    var modelsTarget by remember { mutableStateOf<AiConnection?>(null) }
     var deleteTarget by remember { mutableStateOf<AiConnection?>(null) }
-    val modelsState by viewModel.models.collectAsStateWithLifecycle()
+    val textModels by viewModel.models.collectAsStateWithLifecycle()
+    val speechModels by viewModel.speechModels.collectAsStateWithLifecycle()
+    val modelsState = if (speech) speechModels else textModels
+
+    val openEditor: (AiConnection?) -> Unit = { target ->
+        editorTarget = target
+        editorOpen = true
+        if (speech) viewModel.resetSpeechModels() else viewModel.resetModels()
+    }
 
     Column(
         modifier = Modifier
@@ -75,25 +85,21 @@ fun AiSettingsSection(
             .padding(top = 22.dp),
     ) {
         Text(
-            text = stringResource(R.string.ai_settings_title),
+            text = stringResource(if (speech) R.string.stt_settings_title else R.string.ai_settings_title),
             style = MaterialTheme.typography.labelLarge,
             letterSpacing = 1.2.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = stringResource(R.string.ai_settings_hint),
+            text = stringResource(if (speech) R.string.stt_settings_hint else R.string.ai_settings_hint),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(Modifier.width(4.dp))
 
         GlassSurface(
-            onClick = {
-                editorTarget = null
-                editorOpen = true
-            },
-            shape = RoundedCornerShape(14.dp),
+            onClick = { openEditor(null) },
+            shape = CircleShape,
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -116,7 +122,9 @@ fun AiSettingsSection(
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = stringResource(R.string.ai_add_connection),
+                    text = stringResource(
+                        if (speech) R.string.stt_add_connection else R.string.ai_add_connection,
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -125,7 +133,9 @@ fun AiSettingsSection(
 
         if (aiSettings.connections.isEmpty()) {
             Text(
-                text = stringResource(R.string.ai_no_connections),
+                text = stringResource(
+                    if (speech) R.string.stt_no_connections else R.string.ai_no_connections,
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp),
@@ -139,15 +149,14 @@ fun AiSettingsSection(
                     onToggle = {
                         expandedId = if (expandedId == connection.id) null else connection.id
                     },
-                    onSelect = { viewModel.selectConnection(connection.id) },
-                    onEdit = {
-                        editorTarget = connection
-                        editorOpen = true
+                    onSelect = {
+                        if (speech) {
+                            viewModel.selectSpeechConnection(connection.id)
+                        } else {
+                            viewModel.selectConnection(connection.id)
+                        }
                     },
-                    onModels = {
-                        modelsTarget = connection
-                        viewModel.loadModels(connection)
-                    },
+                    onEdit = { openEditor(connection) },
                     onDelete = { deleteTarget = connection },
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -158,28 +167,33 @@ fun AiSettingsSection(
     if (editorOpen) {
         AiConnectionEditorSheet(
             target = editorTarget,
+            speech = speech,
+            state = modelsState,
+            onLoadModels = { connection ->
+                if (speech) {
+                    viewModel.loadSpeechModels(connection)
+                } else {
+                    viewModel.loadModels(connection)
+                }
+            },
             onDismiss = { editorOpen = false },
             onSave = { name, baseUrl, key, model ->
-                if (editorTarget == null) {
-                    viewModel.addConnection(name, baseUrl, key, model)
+                val target = editorTarget
+                if (target == null) {
+                    if (speech) {
+                        viewModel.addSpeechConnection(name, baseUrl, key, model)
+                    } else {
+                        viewModel.addConnection(name, baseUrl, key, model)
+                    }
                 } else {
-                    viewModel.updateConnection(editorTarget!!.id, name, baseUrl, key, model)
+                    if (speech) {
+                        viewModel.updateSpeechConnection(target.id, name, baseUrl, key, model)
+                    } else {
+                        viewModel.updateConnection(target.id, name, baseUrl, key, model)
+                    }
                 }
                 editorOpen = false
             },
-        )
-    }
-
-    modelsTarget?.let { connection ->
-        AiModelsPickerSheet(
-            connection = connection,
-            state = modelsState,
-            onRetry = { viewModel.loadModels(connection) },
-            onSelect = { modelId ->
-                viewModel.updateConnection(connection.id, connection.name, connection.baseUrl, "", modelId)
-                modelsTarget = null
-            },
-            onDismiss = { modelsTarget = null },
         )
     }
 
@@ -191,7 +205,11 @@ fun AiSettingsSection(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.removeConnection(connection.id)
+                        if (speech) {
+                            viewModel.removeSpeechConnection(connection.id)
+                        } else {
+                            viewModel.removeConnection(connection.id)
+                        }
                         deleteTarget = null
                     },
                 ) {
@@ -218,11 +236,10 @@ private fun AiConnectionCard(
     onToggle: () -> Unit,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
-    onModels: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     val border = if (selected) {
         Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), shape)
     } else {
@@ -306,11 +323,8 @@ private fun AiConnectionCard(
                             Text(stringResource(R.string.ai_select))
                         }
                     }
-                    TextButton(onClick = onModels) {
-                        Text(stringResource(R.string.ai_models))
-                    }
                     TextButton(onClick = onEdit) {
-                        Text(stringResource(R.string.ai_edit))
+                        Text(stringResource(R.string.ai_models))
                     }
                     TextButton(onClick = onDelete) {
                         Text(
@@ -328,15 +342,31 @@ private fun AiConnectionCard(
 @Composable
 private fun AiConnectionEditorSheet(
     target: AiConnection?,
+    speech: Boolean,
+    state: AiModelsUiState,
+    onLoadModels: (AiConnection) -> Unit,
     onDismiss: () -> Unit,
     onSave: (name: String, baseUrl: String, key: String, model: String) -> Unit,
 ) {
-    var name by remember(target) { mutableStateOf(target?.name ?: "Polza AI") }
-    var baseUrl by remember(target) { mutableStateOf(target?.baseUrl ?: AiSettings.DEFAULT_BASE_URL) }
-    var key by remember(target) { mutableStateOf("") }
-    var model by remember(target) { mutableStateOf(target?.model ?: AiSettings.DEFAULT_MODEL) }
+    val presets = if (speech) SPEECH_PRESETS else TEXT_PRESETS
+    val default = presets.first()
+    var name by remember(target, speech) { mutableStateOf(target?.name ?: default.name) }
+    var baseUrl by remember(target, speech) {
+        mutableStateOf(target?.baseUrl ?: default.baseUrl)
+    }
+    var key by remember(target, speech) { mutableStateOf("") }
+    var model by remember(target, speech) { mutableStateOf(target?.model ?: default.model) }
+    var query by remember { mutableStateOf("") }
     val canSave = name.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() &&
         (target != null || key.isNotBlank())
+
+    fun currentConnection() = AiConnection(
+        id = target?.id.orEmpty(),
+        name = name,
+        baseUrl = baseUrl,
+        apiKey = key.ifBlank { target?.apiKey.orEmpty() },
+        model = model,
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -346,16 +376,43 @@ private fun AiConnectionEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 18.dp),
         ) {
             Text(
                 text = stringResource(
-                    if (target == null) R.string.ai_add_connection else R.string.ai_edit_connection,
+                    if (target == null) {
+                        if (speech) R.string.stt_add_connection else R.string.ai_add_connection
+                    } else {
+                        R.string.ai_edit_connection
+                    },
                 ),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            Text(
+                text = stringResource(R.string.ai_provider_presets),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+                items(presets) { preset ->
+                    FilterChip(
+                        selected = name == preset.name && baseUrl == preset.baseUrl,
+                        onClick = {
+                            name = preset.name
+                            baseUrl = preset.baseUrl
+                            model = preset.model
+                        },
+                        label = { Text(preset.label) },
+                    )
+                }
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -363,7 +420,7 @@ private fun AiConnectionEditorSheet(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
+                    .padding(top = 8.dp),
             )
             OutlinedTextField(
                 value = baseUrl,
@@ -398,28 +455,97 @@ private fun AiConnectionEditorSheet(
                     .fillMaxWidth()
                     .padding(top = 8.dp),
             )
-            Text(
-                text = stringResource(R.string.ai_presets),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(vertical = 4.dp),
+            TextButton(
+                onClick = { onLoadModels(currentConnection()) },
+                enabled = baseUrl.isNotBlank() && state !is AiModelsUiState.Loading,
             ) {
-                items(MODEL_PRESETS) { preset ->
-                    FilterChip(
-                        selected = model == preset.id,
-                        onClick = { model = preset.id },
-                        label = { Text(preset.label) },
+                Text(stringResource(R.string.ai_load_models))
+            }
+            when (state) {
+                AiModelsUiState.Idle -> Unit
+                AiModelsUiState.Loading -> {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+
+                is AiModelsUiState.Error -> {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
                     )
+                }
+
+                is AiModelsUiState.Loaded -> {
+                    Text(
+                        text = stringResource(R.string.ai_choose_one),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text(stringResource(R.string.ai_search)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                    )
+                    val filtered = state.models.filter {
+                        query.isBlank() ||
+                            it.id.contains(query, ignoreCase = true) ||
+                            it.name.contains(query, ignoreCase = true)
+                    }
+                    LazyColumn(modifier = Modifier.height(220.dp)) {
+                        items(filtered, key = { it.id }) { aiModel ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { model = aiModel.id }
+                                    .padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = aiModel.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = aiModel.id,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (aiModel.id == model) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (filtered.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.ai_no_models_found),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
                 }
             }
             Text(
                 text = stringResource(R.string.ai_key_security),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
             )
             EchoPrimaryButton(
                 text = stringResource(R.string.save),
@@ -433,130 +559,36 @@ private fun AiConnectionEditorSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AiModelsPickerSheet(
-    connection: AiConnection,
-    state: AiModelsUiState,
-    onRetry: () -> Unit,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var query by remember { mutableStateOf("") }
+private data class ProviderPreset(
+    val label: String,
+    val name: String,
+    val baseUrl: String,
+    val model: String,
+)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 18.dp),
-        ) {
-            Text(
-                text = "Модели ${connection.name}",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            when (state) {
-                AiModelsUiState.Idle -> {
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.ai_load_models))
-                    }
-                }
-                AiModelsUiState.Loading -> {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                    )
-                }
-                is AiModelsUiState.Error -> {
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.ai_retry))
-                    }
-                }
-                is AiModelsUiState.Loaded -> {
-                    Text(
-                        text = stringResource(R.string.ai_available_count, state.models.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text(stringResource(R.string.ai_search)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    )
-                    val filtered = state.models.filter {
-                        query.isBlank() ||
-                            it.id.contains(query, ignoreCase = true) ||
-                            it.name.contains(query, ignoreCase = true)
-                    }
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 380.dp)
-                            .padding(top = 6.dp),
-                    ) {
-                        items(filtered, key = { it.id }) { aiModel ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onSelect(aiModel.id) }
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = aiModel.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = aiModel.id,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (aiModel.id == connection.model) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+private val TEXT_PRESETS = listOf(
+    ProviderPreset("Polza AI", "Polza AI", "https://polza.ai/api/v1", "openai/gpt-4o"),
+    ProviderPreset("OpenAI", "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+    ProviderPreset(
+        "Anthropic",
+        "Anthropic",
+        "https://api.anthropic.com/v1",
+        "claude-sonnet-4-5-20250929",
+    ),
+)
 
-private data class ModelPreset(val label: String, val id: String)
-
-private val MODEL_PRESETS = listOf(
-    ModelPreset("Claude Sonnet", "anthropic/claude-sonnet-4-5-20250929"),
-    ModelPreset("Claude Haiku", "anthropic/claude-3-5-haiku"),
-    ModelPreset("GPT-4o mini", "openai/gpt-4o-mini"),
-    ModelPreset("Gemini Flash", "google/gemini-2.5-flash"),
+private val SPEECH_PRESETS = listOf(
+    ProviderPreset(
+        "Polza AI",
+        "Polza AI",
+        "https://polza.ai/api/v1",
+        "openai/whisper-large-v3-turbo",
+    ),
+    ProviderPreset("OpenAI", "OpenAI", "https://api.openai.com/v1", "whisper-1"),
+    ProviderPreset(
+        "Groq",
+        "Groq",
+        "https://api.groq.com/openai/v1",
+        "whisper-large-v3-turbo",
+    ),
 )

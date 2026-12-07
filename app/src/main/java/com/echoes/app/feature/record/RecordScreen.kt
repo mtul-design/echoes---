@@ -28,10 +28,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +58,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -90,12 +107,16 @@ fun RecordScreen(
     val elapsed by controller.elapsedMs.collectAsStateWithLifecycle()
     val level by controller.level.collectAsStateWithLifecycle()
     val createdAt by controller.createdAt.collectAsStateWithLifecycle()
+    val transcribing by controller.transcribing.collectAsStateWithLifecycle()
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
 
     val scope = rememberCoroutineScope()
     var started by rememberSaveable { mutableStateOf(false) }
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var deleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var cloudError by remember { mutableStateOf<String?>(null) }
 
     val permissions = remember {
         buildList {
@@ -114,7 +135,7 @@ fun RecordScreen(
     fun begin() {
         if (started) return
         started = true
-        scope.launch { controller.start(settings.language) }
+        scope.launch { controller.start(settings.language, settings.micGain) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -278,9 +299,16 @@ fun RecordScreen(
                         }
                     }
                 }
-                Spacer(Modifier.width(40.dp))
+                if (canControl) {
+                    GlassIconButton(
+                        icon = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.history_more),
+                        onClick = { menuOpen = true },
+                    )
+                } else {
+                    Spacer(Modifier.width(40.dp))
+                }
             }
-
             if (preparing) {
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -292,6 +320,7 @@ fun RecordScreen(
             Waveform(
                 level = level,
                 active = isRecording,
+                viz = settings.viz,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
@@ -301,7 +330,8 @@ fun RecordScreen(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .fadeEdges(),
             ) {
                 if (hasText) {
                     Column(
@@ -327,10 +357,15 @@ fun RecordScreen(
                     }
                 } else {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
+                        if (!preparing && !isPaused) {
+                            ListeningPulse()
+                            Spacer(Modifier.height(14.dp))
+                        }
                         Text(
                             text = if (preparing) {
                                 stringResource(R.string.record_preparing)
@@ -384,6 +419,7 @@ fun RecordScreen(
                     onClick = { if (isPaused) controller.resume() else controller.pause() },
                     modifier = Modifier.weight(1f),
                     enabled = canControl,
+                    leadingIcon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 )
                 EchoPrimaryButton(
                     text = "Завершить",
@@ -396,19 +432,111 @@ fun RecordScreen(
         }
     }
 
+    if (menuOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { menuOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 20.dp),
+            ) {
+                TextButton(
+                    onClick = {
+                        menuOpen = false
+                        onMinimize()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.minimize))
+                }
+                TextButton(
+                    onClick = {
+                        menuOpen = false
+                        deleteConfirm = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete_recording),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+
+    if (deleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { deleteConfirm = false },
+            title = { Text(stringResource(R.string.delete_title)) },
+            text = { Text(stringResource(R.string.delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteConfirm = false
+                        scope.launch {
+                            controller.discard()
+                            onDone()
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    cloudError?.let { message ->
+        AlertDialog(
+            onDismissRequest = {
+                cloudError = null
+                onDone()
+            },
+            title = { Text(stringResource(R.string.stt_error_title)) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        cloudError = null
+                        onDone()
+                    },
+                ) {
+                    Text(stringResource(R.string.ai_close))
+                }
+            },
+        )
+    }
+
     if (state is RecordingState.Finished) {
         FinishSheet(
             createdAt = createdAt,
             durationMs = elapsed,
             segmentsText = fullText,
+            transcribing = transcribing,
             onSave = {
                 scope.launch {
-                    controller.save()
-                    onDone()
+                    val error = controller.save()
+                    if (error != null) {
+                        cloudError = error
+                    } else {
+                        onDone()
+                    }
                 }
             },
             onOverwrite = {
-                scope.launch { controller.overwrite(settings.language) }
+                scope.launch { controller.overwrite(settings.language, settings.micGain) }
             },
             onDelete = {
                 scope.launch {
@@ -426,6 +554,7 @@ private fun FinishSheet(
     createdAt: Long,
     durationMs: Long,
     segmentsText: String,
+    transcribing: Boolean,
     onSave: () -> Unit,
     onOverwrite: () -> Unit,
     onDelete: () -> Unit,
@@ -491,9 +620,14 @@ private fun FinishSheet(
             }
             Spacer(Modifier.height(14.dp))
             EchoPrimaryButton(
-                text = stringResource(R.string.save),
+                text = if (transcribing) {
+                    stringResource(R.string.stt_transcribing)
+                } else {
+                    stringResource(R.string.save)
+                },
                 onClick = onSave,
                 modifier = Modifier.fillMaxWidth(),
+                loading = transcribing,
             )
             Spacer(Modifier.height(8.dp))
             EchoGhostButton(
@@ -513,6 +647,55 @@ private fun FinishSheet(
         }
     }
 }
+
+@Composable
+private fun ListeningPulse() {
+    val transition = rememberInfiniteTransition(label = "listening")
+    val heights = listOf(9.dp, 20.dp, 13.dp, 17.dp)
+    Row(
+        modifier = Modifier.height(22.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        heights.forEachIndexed { index, height ->
+            val scale by transition.animateFloat(
+                initialValue = 0.45f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1_200, delayMillis = index * 150),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "pulse$index",
+            )
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(height)
+                    .graphicsLayer {
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+    }
+}
+
+private fun Modifier.fadeEdges(): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0f),
+                0.06f to Color.Black,
+                0.94f to Color.Black,
+                1f to Color.Black.copy(alpha = 0f),
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 @Composable
 private fun FinishMetric(

@@ -69,6 +69,8 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 settingsRepository = container.settingsRepository,
                 aiSettingsRepository = container.aiSettingsRepository,
                 aiModelsRepository = container.aiClient,
+                speechSettingsRepository = container.speechSettingsRepository,
+                speechModelsRepository = container.aiClient,
                 onBack = { navController.popBackStack() },
                 onOpenSpike = if (BuildConfig.DEBUG) {
                     { navController.navigate(Routes.SPIKE) }

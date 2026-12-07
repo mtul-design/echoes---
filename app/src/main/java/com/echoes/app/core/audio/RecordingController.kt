@@ -1,6 +1,9 @@
 package com.echoes.app.core.audio
 
 import android.content.Context
+import com.echoes.app.core.ai.AiSettingsRepository
+import com.echoes.app.core.ai.SttClient
+import com.echoes.app.core.ai.SttResult
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Segment
@@ -33,6 +36,8 @@ class RecordingController(
     private val context: Context,
     private val sessionRepository: SessionRepository,
     private val settingsRepository: SettingsRepository,
+    private val speechRepository: AiSettingsRepository,
+    private val sttClient: SttClient,
     private val modelManager: VoskModelManager,
     private val scope: CoroutineScope,
 ) {
@@ -50,6 +55,9 @@ class RecordingController(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _transcribing = MutableStateFlow(false)
+    val transcribing: StateFlow<Boolean> = _transcribing.asStateFlow()
+
     private val _sessionId = MutableStateFlow<String?>(null)
     val sessionId: StateFlow<String?> = _sessionId.asStateFlow()
 
@@ -62,7 +70,7 @@ class RecordingController(
     private var persistJob: Job? = null
     private val modelMutex = Mutex()
 
-    suspend fun start(language: String) {
+    suspend fun start(language: String, micGain: Float = 1f) {
         if (engine.state.value == RecordingState.Recording || engine.state.value == RecordingState.Paused) return
         _error.value = null
         _preparing.value = true
@@ -101,7 +109,7 @@ class RecordingController(
             RecordingService.start(context)
             val loadedModel = ensureModel()
             val transcriber = VoskStreamingTranscriber(loadedModel)
-            engine.start(file, language, transcriber, transcript.id)
+            engine.start(file, language, transcriber, transcript.id, micGain)
             _preparing.value = false
             startPersistence()
         } catch (throwable: Throwable) {
@@ -127,15 +135,60 @@ class RecordingController(
         RecordingService.stop(context)
     }
 
-    suspend fun save() {
-        val id = _sessionId.value ?: return
+    suspend fun save(): String? {
+        val id = _sessionId.value ?: return null
         val settings = settingsRepository.settings.first()
-        val text = segments.value.joinToString(" ") { it.text }
-        val title = if (settings.autoTitle) autoTitle(text) else null
-        if (title != null && title.isNotBlank()) sessionRepository.rename(id, title)
-        sessionRepository.markDraftOnly(id, "Черновик · локально")
+        val localText = segments.value.joinToString(" ") { it.text }.trim()
+        val audio = audioFile
+        val connection = speechRepository.read().selected
+        var cloudError: String? = null
+        var finalText = localText
+
+        if (connection != null && connection.apiKey.isNotBlank() && audio?.exists() == true) {
+            _transcribing.value = true
+            try {
+                when (val result = sttClient.transcribe(connection, audio, settings.language)) {
+                    is SttResult.Success -> {
+                        finalText = result.text
+                        val transcript = draftTranscript
+                        if (transcript != null) {
+                            val durationMs = engine.elapsedMs.value
+                            sessionRepository.saveFinal(
+                                sessionId = id,
+                                finalTranscript = transcript.copy(
+                                    engineId = "Облако · ${connection.name}",
+                                    modelId = connection.model,
+                                ),
+                                segments = listOf(
+                                    Segment(
+                                        id = "${transcript.id}-cloud",
+                                        transcriptId = transcript.id,
+                                        startMs = 0,
+                                        endMs = durationMs,
+                                        text = finalText,
+                                    ),
+                                ),
+                            )
+                        }
+                    }
+
+                    is SttResult.Error -> {
+                        cloudError = result.message
+                        sessionRepository.markDraftOnly(id, "Черновик · локально")
+                    }
+                }
+            } finally {
+                _transcribing.value = false
+            }
+        } else {
+            sessionRepository.markDraftOnly(id, "Черновик · локально")
+        }
+
+        val title = if (settings.autoTitle) autoTitle(finalText) else null
+        if (!title.isNullOrBlank()) sessionRepository.rename(id, title)
         engine.discard()
         reset()
+        return cloudError
     }
 
     suspend fun discard() {
@@ -151,9 +204,9 @@ class RecordingController(
         reset()
     }
 
-    suspend fun overwrite(language: String) {
+    suspend fun overwrite(language: String, micGain: Float) {
         discard()
-        start(language)
+        start(language, micGain)
     }
 
     private suspend fun ensureModel(): Model = modelMutex.withLock {
@@ -192,6 +245,7 @@ class RecordingController(
         _createdAt.value = 0
         _error.value = null
         _preparing.value = false
+        _transcribing.value = false
         draftTranscript = null
         audioFile = null
     }

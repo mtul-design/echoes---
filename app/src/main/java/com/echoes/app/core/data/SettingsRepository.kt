@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.echoes.app.core.model.Palette
@@ -45,6 +46,7 @@ class DataStoreSettingsRepository(
         saveAudio = this[Keys.saveAudio] ?: true,
         autoTitle = this[Keys.autoTitle] ?: true,
         viz = this[Keys.viz].toEnum(VizStyle.WAVES),
+        micGain = this[Keys.micGain] ?: 1f,
         audioAsked = this[Keys.audioAsked] ?: false,
     )
 
@@ -56,6 +58,7 @@ class DataStoreSettingsRepository(
         this[Keys.saveAudio] = settings.saveAudio
         this[Keys.autoTitle] = settings.autoTitle
         this[Keys.viz] = settings.viz.name
+        this[Keys.micGain] = settings.micGain
         this[Keys.audioAsked] = settings.audioAsked
     }
 
@@ -67,6 +70,7 @@ class DataStoreSettingsRepository(
         val saveAudio = booleanPreferencesKey("save_audio")
         val autoTitle = booleanPreferencesKey("auto_title")
         val viz = stringPreferencesKey("viz")
+        val micGain = floatPreferencesKey("mic_gain")
         val audioAsked = booleanPreferencesKey("audio_asked")
     }
 }
