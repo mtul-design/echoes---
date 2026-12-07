@@ -125,7 +125,7 @@ fun HomeScreen(
                     contentDescription = stringResource(R.string.history),
                     onClick = onHistory,
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 GlassIconButton(
                     icon = Icons.Rounded.Tune,
                     contentDescription = stringResource(R.string.settings),

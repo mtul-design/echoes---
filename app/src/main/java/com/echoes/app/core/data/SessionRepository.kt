@@ -34,6 +34,9 @@ class SessionRepository(
                 if (sort == SortOrder.OLDEST) summaries.reversed() else summaries
             }
 
+    fun observeTrash(): Flow<List<SessionSummary>> =
+        dao.observeTrash().map { rows -> rows.map { it.toSummary() } }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeSession(id: String): Flow<Session?> =
         dao.observeSession(id).flatMapLatest { session ->
@@ -129,6 +132,8 @@ class SessionRepository(
     suspend fun trash(id: String, at: Long = System.currentTimeMillis()) = dao.softDelete(id, at)
 
     suspend fun restore(id: String) = dao.restore(id)
+
+    suspend fun purge(id: String) = dao.hardDelete(id)
 
     suspend fun purgeExpired(now: Long, ttlMs: Long): List<String> = database.withTransaction {
         val cutoff = now - ttlMs

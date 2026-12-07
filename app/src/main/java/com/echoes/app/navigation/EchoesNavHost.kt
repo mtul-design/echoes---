@@ -9,8 +9,8 @@ import androidx.navigation.navArgument
 import com.echoes.app.BuildConfig
 import com.echoes.app.di.AppContainer
 import com.echoes.app.di.LocalAppContainer
-import com.echoes.app.feature.detail.DetailPlaceholder
-import com.echoes.app.feature.history.HistoryPlaceholder
+import com.echoes.app.feature.detail.DetailScreen
+import com.echoes.app.feature.history.HistoryScreen
 import com.echoes.app.feature.home.HomeScreen
 import com.echoes.app.feature.record.RecordScreen
 import com.echoes.app.feature.settings.SettingsScreen
@@ -57,7 +57,11 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
         }
 
         composable(Routes.HISTORY) {
-            HistoryPlaceholder(onBack = { navController.popBackStack() })
+            HistoryScreen(
+                sessionRepository = container.sessionRepository,
+                onBack = { navController.popBackStack() },
+                onOpenSession = { navController.navigate(Routes.detail(it)) },
+            )
         }
 
         composable(Routes.SETTINGS) {
@@ -76,7 +80,8 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
             route = Routes.DETAIL,
             arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
         ) { entry ->
-            DetailPlaceholder(
+            DetailScreen(
+                sessionRepository = container.sessionRepository,
                 sessionId = entry.arguments?.getString("sessionId").orEmpty(),
                 onBack = { navController.popBackStack() },
             )

@@ -1,0 +1,517 @@
+package com.echoes.app.feature.detail
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import com.echoes.app.R
+import com.echoes.app.core.ai.AiAction
+import com.echoes.app.core.data.SessionRepository
+import com.echoes.app.core.model.Session
+import com.echoes.app.core.model.SessionStatus
+import com.echoes.app.ui.components.EchoPrimaryButton
+import com.echoes.app.ui.components.GlassIconButton
+import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.StatusBadge
+import com.echoes.app.ui.formatDate
+import com.echoes.app.ui.formatDuration
+import com.echoes.app.ui.pluralWords
+import com.echoes.app.ui.wordCount
+import kotlinx.coroutines.delay
+import java.io.File
+import kotlin.math.max
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DetailScreen(
+    sessionRepository: SessionRepository,
+    sessionId: String,
+    onBack: () -> Unit,
+) {
+    val viewModel: DetailViewModel = viewModel(
+        factory = DetailViewModel.factory(sessionRepository, sessionId),
+    )
+    val session by viewModel.session.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val copied = stringResource(R.string.copied)
+    val soon = stringResource(R.string.export_soon)
+
+    var renameOpen by remember { mutableStateOf(false) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteOpen by remember { mutableStateOf(false) }
+    var aiAction by remember { mutableStateOf<AiAction?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.back),
+                    onClick = onBack,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.detail_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.weight(1f))
+                GlassIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = stringResource(R.string.delete),
+                    onClick = { deleteOpen = true },
+                )
+            }
+
+            if (session == null) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                val current = session!!
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = current.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = {
+                                renameText = current.title
+                                renameOpen = true
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = stringResource(R.string.rename),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                    }
+
+                    val words = wordCount(current.text)
+                    Text(
+                        text = buildString {
+                            append(formatDate(current.createdAt))
+                            append(" · ")
+                            append(formatDuration(current.durationMs))
+                            append(" · ")
+                            append(words)
+                            append(" ")
+                            append(pluralWords(words))
+                            if (current.audioPath != null) {
+                                append(" · ")
+                                append(context.getString(R.string.detail_audio))
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+
+                    Row(
+                        modifier = Modifier.padding(top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StatusBadge(status = current.status)
+                        Text(
+                            text = current.engine,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    val audioPath = current.audioPath
+                    if (audioPath != null && File(audioPath).exists()) {
+                        AudioPlayer(
+                            path = audioPath,
+                            modifier = Modifier.padding(top = 14.dp),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ActionButton(
+                            icon = Icons.Rounded.ContentCopy,
+                            label = stringResource(R.string.copy),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            copyText(context, current.text)
+                            Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                        }
+                        ActionButton(
+                            icon = Icons.Rounded.Share,
+                            label = stringResource(R.string.share),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            shareText(context, current.title, current.text)
+                        }
+                        ActionButton(
+                            icon = Icons.Rounded.Download,
+                            label = stringResource(R.string.export),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Toast.makeText(context, soon, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+
+                    Text(
+                        text = if (current.status == SessionStatus.DRAFT_ONLY) {
+                            stringResource(R.string.ai_draft_warning)
+                        } else {
+                            ""
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AiButton(
+                            icon = Icons.Rounded.AutoAwesome,
+                            label = stringResource(R.string.ai_summary),
+                            modifier = Modifier.weight(1f),
+                        ) { aiAction = AiAction.SUMMARY }
+                        AiButton(
+                            icon = Icons.Rounded.FormatListBulleted,
+                            label = stringResource(R.string.ai_highlights),
+                            modifier = Modifier.weight(1f),
+                        ) { aiAction = AiAction.HIGHLIGHTS }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 22.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = context.getString(R.string.detail_transcript).uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = "$words ${pluralWords(words)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Text(
+                        text = current.text.ifBlank {
+                            context.getString(R.string.detail_no_text)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.height(28.dp))
+                }
+            }
+        }
+    }
+
+    if (renameOpen && session != null) {
+        AlertDialog(
+            onDismissRequest = { renameOpen = false },
+            title = { Text(stringResource(R.string.rename_title)) },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.rename(renameText)
+                        renameOpen = false
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameOpen = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (deleteOpen) {
+        AlertDialog(
+            onDismissRequest = { deleteOpen = false },
+            title = { Text(stringResource(R.string.delete_title)) },
+            text = { Text(stringResource(R.string.delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete()
+                        deleteOpen = false
+                        onBack()
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteOpen = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    aiAction?.let { action ->
+        AiHandoffSheet(
+            action = action,
+            transcript = session?.text.orEmpty(),
+            onDismiss = { aiAction = null },
+        )
+    }
+}
+
+@Composable
+private fun ActionButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    GlassSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(15.dp),
+        contentPadding = PaddingValues(vertical = 10.dp),
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .size(19.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun AiButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    GlassSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(15.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(17.dp),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudioPlayer(
+    path: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val player = remember(path) { ExoPlayer.Builder(context).build() }
+    var playing by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableStateOf(0L) }
+    var durationMs by remember { mutableStateOf(0L) }
+
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+
+    LaunchedEffect(path) {
+        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
+        player.prepare()
+    }
+
+    LaunchedEffect(player) {
+        while (true) {
+            playing = player.isPlaying
+            positionMs = player.currentPosition.coerceAtLeast(0)
+            durationMs = if (player.duration == C.TIME_UNSET) 0 else player.duration
+            delay(400)
+        }
+    }
+
+    val maxDuration = max(1L, durationMs)
+    GlassSurface(
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = {
+                    if (player.isPlaying) player.pause() else player.play()
+                },
+            ) {
+                Icon(
+                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Slider(
+                value = positionMs.toFloat().coerceIn(0f, maxDuration.toFloat()),
+                onValueChange = { player.seekTo(it.toLong()) },
+                valueRange = 0f..maxDuration.toFloat(),
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 6.dp),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun copyText(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("ECHOES", text))
+}
+
+private fun shareText(context: Context, title: String, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, title))
+}

@@ -24,6 +24,16 @@ interface SessionDao {
     )
     fun observeSessions(query: String): Flow<List<SessionRow>>
 
+    @Query(
+        """
+        SELECT s.*, EXISTS(SELECT 1 FROM ai_insights a WHERE a.sessionId = s.id) AS hasInsights
+        FROM recording_sessions s
+        WHERE s.deletedAt IS NOT NULL
+        ORDER BY s.deletedAt DESC
+        """,
+    )
+    fun observeTrash(): Flow<List<SessionRow>>
+
     @Query("SELECT * FROM recording_sessions WHERE id = :id AND deletedAt IS NULL")
     fun observeSession(id: String): Flow<SessionEntity?>
 
@@ -77,6 +87,9 @@ interface SessionDao {
 
     @Query("DELETE FROM recording_sessions WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun purgeExpired(before: Long)
+
+    @Query("DELETE FROM recording_sessions WHERE id = :id")
+    suspend fun hardDelete(id: String)
 
     @Query("SELECT * FROM recording_sessions ORDER BY createdAt")
     suspend fun allSessions(): List<SessionEntity>

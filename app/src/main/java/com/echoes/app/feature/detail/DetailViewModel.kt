@@ -1,0 +1,37 @@
+package com.echoes.app.feature.detail
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.echoes.app.core.data.SessionRepository
+import com.echoes.app.core.model.Session
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class DetailViewModel(
+    private val repository: SessionRepository,
+    private val sessionId: String,
+) : ViewModel() {
+    val session = repository.observeSession(sessionId).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = null,
+    )
+
+    fun rename(title: String) {
+        if (title.isBlank()) return
+        viewModelScope.launch { repository.rename(sessionId, title.trim()) }
+    }
+
+    fun delete() {
+        viewModelScope.launch { repository.trash(sessionId) }
+    }
+
+    companion object {
+        fun factory(repository: SessionRepository, sessionId: String) = viewModelFactory {
+            initializer { DetailViewModel(repository, sessionId) }
+        }
+    }
+}
