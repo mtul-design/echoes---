@@ -33,7 +33,10 @@
 - Движки за интерфейсами `StreamingTranscriber`, `FinalTranscriber`, `InsightGenerator`.
 - Vosk-модель распаковывается из `assets/models` в `filesDir` при первом использовании; сеть не нужна.
 - Live-черновик = Vosk small; точный финальный проход (Whisper/большая модель) ещё не реализован.
-- MVP-ИИ планируется офлайн-экстрактивным; облако — позже.
+- AI: ключ Polza AI (OpenAI-совместимый API) хранится через Android Keystore; с ключом
+  «Саммари»/«Главное» считаются в приложении, без ключа — handoff в Claude/ChatGPT/Qwen
+  или системный chooser. Результат показывается в шторке; в Room не сохраняется.
+- MVP-ИИ без ключа не использует облако; handoff только по явному действию пользователя.
 
 ## Code style and rules
 

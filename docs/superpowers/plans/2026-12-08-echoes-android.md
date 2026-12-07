@@ -237,7 +237,11 @@
 
 ---
 
-### Task 7: Extractive AI, export TXT/MD/DOCX, SAF/share
+### Task 7: AI and export
+
+> **AI approach changed 2026-12-08:** вместо экстрактивного генератора — ключ Polza AI
+> для in-app запроса + handoff в Claude/ChatGPT/Qwen без ключа. См.
+> `docs/01-product-spec.md` §7. Экспорт TXT/MD/DOCX остаётся.
 
 **Files:**
 - Create: `core/ai/{InsightGenerator,ExtractiveInsightGenerator,Highlights}.kt`
