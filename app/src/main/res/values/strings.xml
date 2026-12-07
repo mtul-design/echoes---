@@ -46,4 +46,29 @@
     <string name="detail_soon_title">Экран записи</string>
     <string name="detail_soon_subtitle">Полный экран с плеером и экспортом появится на следующем этапе.</string>
     <string name="debug_asr">ASR spike (debug)</string>
+
+    <string name="record_status">Запись</string>
+    <string name="record_paused">Пауза</string>
+    <string name="record_finished">Завершено</string>
+    <string name="record_preparing">Готовим модель…</string>
+    <string name="record_error">Ошибка записи</string>
+    <string name="record_badge">Черновик · локально</string>
+    <string name="record_listening">Слушаем…</string>
+    <string name="record_listening_hint">Говорите — текст будет собираться здесь</string>
+    <string name="record_paused_empty">Пауза</string>
+    <string name="finish_title">Запись завершена</string>
+    <string name="finish_duration">длительность</string>
+    <string name="finish_created">создано</string>
+    <string name="save">Сохранить</string>
+    <string name="overwrite">Перезаписать</string>
+    <string name="delete_recording">Удалить запись</string>
+    <string name="finish_no_text">Текст пока не распознан. Запись можно сохранить.</string>
+    <string name="permission_title">Нужен доступ к микрофону</string>
+    <string name="permission_text">ECHOES включает микрофон только по нажатию. Аудио остаётся на устройстве.</string>
+    <string name="allow">Разрешить</string>
+    <string name="open_settings">Открыть настройки</string>
+    <string name="minimize">Свернуть</string>
+    <string name="recording_banner">Идёт запись</string>
+    <string name="return_to_recording">Вернуться</string>
+    <string name="preparing_recording">Готовим запись…</string>
 </resources>

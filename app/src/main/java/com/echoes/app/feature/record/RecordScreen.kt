@@ -1,0 +1,543 @@
+package com.echoes.app.feature.record
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.echoes.app.R
+import com.echoes.app.core.audio.RecordingState
+import com.echoes.app.core.model.Settings
+import com.echoes.app.di.AppContainer
+import com.echoes.app.ui.components.EchoGhostButton
+import com.echoes.app.ui.components.EchoPrimaryButton
+import com.echoes.app.ui.components.EmptyState
+import com.echoes.app.ui.components.GlassIconButton
+import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.Waveform
+import com.echoes.app.ui.formatDate
+import com.echoes.app.ui.formatDuration
+import com.echoes.app.ui.pluralWords
+import com.echoes.app.ui.wordCount
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecordScreen(
+    container: AppContainer,
+    onDone: () -> Unit,
+    onMinimize: () -> Unit,
+) {
+    val context = LocalContext.current
+    val controller = container.recordingController
+    val state by controller.state.collectAsStateWithLifecycle()
+    val preparing by controller.preparing.collectAsStateWithLifecycle()
+    val error by controller.error.collectAsStateWithLifecycle()
+    val partial by controller.partial.collectAsStateWithLifecycle()
+    val segments by controller.segments.collectAsStateWithLifecycle()
+    val elapsed by controller.elapsedMs.collectAsStateWithLifecycle()
+    val level by controller.level.collectAsStateWithLifecycle()
+    val createdAt by controller.createdAt.collectAsStateWithLifecycle()
+    val settings by container.settingsRepository.settings
+        .collectAsStateWithLifecycle(initialValue = Settings())
+
+    val scope = rememberCoroutineScope()
+    var started by rememberSaveable { mutableStateOf(false) }
+    var permissionDenied by rememberSaveable { mutableStateOf(false) }
+
+    val permissions = remember {
+        buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    fun micGranted(): Boolean = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO,
+    ) == PackageManager.PERMISSION_GRANTED
+
+    fun begin() {
+        if (started) return
+        started = true
+        scope.launch { controller.start(settings.language) }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        if (result[Manifest.permission.RECORD_AUDIO] == true || micGranted()) {
+            permissionDenied = false
+            begin()
+        } else {
+            permissionDenied = true
+        }
+    }
+
+    fun requestStart() {
+        if (micGranted()) {
+            permissionDenied = false
+            begin()
+        } else {
+            permissionLauncher.launch(permissions.toTypedArray())
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        when (val current = state) {
+            is RecordingState.Recording,
+            is RecordingState.Paused,
+            -> started = true
+
+            is RecordingState.Preparing -> started = true
+            is RecordingState.Finished -> Unit
+            is RecordingState.Idle -> if (!started) requestStart()
+            is RecordingState.Error -> Unit
+        }
+    }
+
+    val permissionScreen = permissionDenied && state is RecordingState.Idle
+
+    if (permissionScreen) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 18.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    GlassIconButton(
+                        icon = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.minimize),
+                        onClick = onMinimize,
+                    )
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        EmptyState(
+                            icon = Icons.Rounded.Mic,
+                            title = stringResource(R.string.permission_title),
+                            subtitle = stringResource(R.string.permission_text),
+                            actionLabel = stringResource(R.string.allow),
+                            onAction = ::requestStart,
+                        )
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(
+                                        AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}"),
+                                    ),
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.open_settings))
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val fullText = segments.joinToString(" ") { it.text }
+    val hasText = fullText.isNotBlank() || partial.isNotBlank()
+    val isPaused = state is RecordingState.Paused
+    val isRecording = state is RecordingState.Recording
+    val isFinished = state is RecordingState.Finished
+    val canControl = isRecording || isPaused
+    val statusText = when {
+        preparing -> stringResource(R.string.record_preparing)
+        isPaused -> stringResource(R.string.record_paused)
+        state is RecordingState.Error -> stringResource(R.string.record_error)
+        isFinished -> stringResource(R.string.record_finished)
+        else -> stringResource(R.string.record_status)
+    }
+    val scrollState = rememberScrollState()
+    val latestError = error ?: (state as? RecordingState.Error)?.message
+
+    LaunchedEffect(fullText, partial) {
+        if (scrollState.maxValue > 0) scrollState.animateScrollTo(scrollState.maxValue)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GlassIconButton(
+                    icon = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.minimize),
+                    onClick = onMinimize,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = formatDuration(elapsed),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .then(
+                                    Modifier.background(
+                                        if (isPaused || isFinished) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        CircleShape,
+                                    ),
+                                ),
+                        )
+                        Text(
+                            text = statusText.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            letterSpacing = 1.1.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (canControl || preparing) {
+                            Text(
+                                text = stringResource(R.string.record_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(40.dp))
+            }
+
+            if (preparing) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                )
+            }
+
+            Waveform(
+                level = level,
+                active = isRecording,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(150.dp)
+                    .padding(top = 8.dp),
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                if (hasText) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState),
+                    ) {
+                        if (fullText.isNotBlank()) {
+                            Text(
+                                text = fullText,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        if (partial.isNotBlank()) {
+                            Text(
+                                text = partial,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.height(20.dp))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            text = if (preparing) {
+                                stringResource(R.string.record_preparing)
+                            } else if (isPaused) {
+                                stringResource(R.string.record_paused_empty)
+                            } else {
+                                stringResource(R.string.record_listening)
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (preparing) {
+                                stringResource(R.string.preparing_recording)
+                            } else {
+                                stringResource(R.string.record_listening_hint)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            latestError?.let { message ->
+                GlassSurface(
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                ) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                EchoGhostButton(
+                    text = if (isPaused) "Продолжить" else "Пауза",
+                    onClick = { if (isPaused) controller.resume() else controller.pause() },
+                    modifier = Modifier.weight(1f),
+                    enabled = canControl,
+                )
+                EchoPrimaryButton(
+                    text = "Завершить",
+                    onClick = { scope.launch { controller.stop() } },
+                    modifier = Modifier.weight(1f),
+                    enabled = canControl,
+                    leadingIcon = Icons.Rounded.Stop,
+                )
+            }
+        }
+    }
+
+    if (state is RecordingState.Finished) {
+        FinishSheet(
+            createdAt = createdAt,
+            durationMs = elapsed,
+            segmentsText = fullText,
+            onSave = {
+                scope.launch {
+                    controller.save()
+                    onDone()
+                }
+            },
+            onOverwrite = {
+                scope.launch { controller.overwrite(settings.language) }
+            },
+            onDelete = {
+                scope.launch {
+                    controller.discard()
+                    onDone()
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FinishSheet(
+    createdAt: Long,
+    durationMs: Long,
+    segmentsText: String,
+    onSave: () -> Unit,
+    onOverwrite: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val words = wordCount(segmentsText)
+    val previewScroll = rememberScrollState()
+
+    ModalBottomSheet(
+        onDismissRequest = {},
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 18.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.finish_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FinishMetric(
+                    value = formatDuration(durationMs),
+                    label = stringResource(R.string.finish_duration),
+                    modifier = Modifier.weight(1f),
+                )
+                FinishMetric(
+                    value = words.toString(),
+                    label = pluralWords(words),
+                    modifier = Modifier.weight(1f),
+                )
+                FinishMetric(
+                    value = formatDate(createdAt),
+                    label = stringResource(R.string.finish_created),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            GlassSurface(
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 210.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 186.dp)
+                        .verticalScroll(previewScroll),
+                ) {
+                    Text(
+                        text = segmentsText.ifBlank { stringResource(R.string.finish_no_text) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            EchoPrimaryButton(
+                text = stringResource(R.string.save),
+                onClick = onSave,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(8.dp))
+            EchoGhostButton(
+                text = stringResource(R.string.overwrite),
+                onClick = onOverwrite,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.delete_recording),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinishMetric(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    GlassSurface(
+        shape = RoundedCornerShape(13.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+        modifier = modifier,
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

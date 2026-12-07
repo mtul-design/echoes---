@@ -12,6 +12,7 @@ import com.echoes.app.di.LocalAppContainer
 import com.echoes.app.feature.detail.DetailPlaceholder
 import com.echoes.app.feature.history.HistoryPlaceholder
 import com.echoes.app.feature.home.HomeScreen
+import com.echoes.app.feature.record.RecordScreen
 import com.echoes.app.feature.settings.SettingsScreen
 import com.echoes.app.spike.AsrSpikeScreen
 
@@ -19,6 +20,7 @@ private object Routes {
     const val HOME = "home"
     const val HISTORY = "history"
     const val SETTINGS = "settings"
+    const val RECORD = "record"
     const val DETAIL = "detail/{sessionId}"
     const val SPIKE = "spike"
 
@@ -37,14 +39,20 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
             HomeScreen(
                 sessionRepository = container.sessionRepository,
                 settingsRepository = container.settingsRepository,
+                recordingController = container.recordingController,
                 onHistory = { navController.navigate(Routes.HISTORY) },
                 onSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenSession = { navController.navigate(Routes.detail(it)) },
-                onOpenSpike = if (BuildConfig.DEBUG) {
-                    { navController.navigate(Routes.SPIKE) }
-                } else {
-                    null
-                },
+                onStartRecording = { navController.navigate(Routes.RECORD) },
+                onReturnToRecording = { navController.navigate(Routes.RECORD) },
+            )
+        }
+
+        composable(Routes.RECORD) {
+            RecordScreen(
+                container = container,
+                onDone = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onMinimize = { navController.popBackStack() },
             )
         }
 

@@ -25,13 +25,9 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -48,8 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.echoes.app.BuildConfig
 import com.echoes.app.R
+import com.echoes.app.core.audio.RecordingController
+import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.SessionSummary
@@ -59,24 +56,28 @@ import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.MicButton
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
-import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
     sessionRepository: SessionRepository,
     settingsRepository: SettingsRepository,
+    recordingController: RecordingController,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onOpenSession: (String) -> Unit,
-    onOpenSpike: (() -> Unit)?,
+    onStartRecording: () -> Unit,
+    onReturnToRecording: () -> Unit,
 ) {
     val viewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.factory(sessionRepository, settingsRepository),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val soon = stringResource(R.string.recording_soon)
+    val recordingState by recordingController.state.collectAsStateWithLifecycle()
+    val recordingElapsed by recordingController.elapsedMs.collectAsStateWithLifecycle()
+    val recordingPreparing by recordingController.preparing.collectAsStateWithLifecycle()
+    val showRecordingBanner = recordingPreparing ||
+        recordingState is RecordingState.Recording ||
+        recordingState is RecordingState.Paused
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Box(Modifier.fillMaxSize()) {
@@ -132,6 +133,42 @@ fun HomeScreen(
                 )
             }
 
+            if (showRecordingBanner) {
+                GlassSurface(
+                    onClick = onReturnToRecording,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (recordingPreparing) {
+                                stringResource(R.string.preparing_recording)
+                            } else {
+                                "${stringResource(R.string.recording_banner)} · ${formatDuration(recordingElapsed)}"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(R.string.return_to_recording),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -140,13 +177,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.Center,
             ) {
                 MicButton(
-                    onClick = {
-                        if (BuildConfig.DEBUG && onOpenSpike != null) {
-                            onOpenSpike()
-                        } else {
-                            scope.launch { snackbar.showSnackbar(soon) }
-                        }
-                    },
+                    onClick = onStartRecording,
                     contentDescription = stringResource(R.string.mic_start),
                 )
                 Spacer(Modifier.height(26.dp))
@@ -181,13 +212,6 @@ fun HomeScreen(
                 )
             }
         }
-
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 20.dp),
-        )
     }
 }
 
