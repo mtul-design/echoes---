@@ -12,6 +12,7 @@ datastore = "1.1.7"
 work = "2.10.5"
 media3 = "1.8.0"
 haze = "1.6.10"
+vosk = "0.3.75"
 coroutines = "1.10.2"
 junit = "4.13.2"
 truth = "1.4.4"
@@ -48,6 +49,7 @@ androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", versi
 androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
 
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+vosk-android = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
 
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }

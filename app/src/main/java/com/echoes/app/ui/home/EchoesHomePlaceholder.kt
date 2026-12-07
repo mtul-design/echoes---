@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,7 +34,10 @@ import com.echoes.app.ui.theme.EchoesTheme
 import com.echoes.app.ui.theme.EchoesThemeMode
 
 @Composable
-fun EchoesHomePlaceholder(modifier: Modifier = Modifier) {
+fun EchoesHomePlaceholder(
+    modifier: Modifier = Modifier,
+    onOpenSpike: (() -> Unit)? = null,
+) {
     val accent = MaterialTheme.colorScheme.primary
     val accent2 = MaterialTheme.colorScheme.secondary
 
@@ -87,6 +91,21 @@ fun EchoesHomePlaceholder(modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+        }
+
+        if (onOpenSpike != null) {
+            TextButton(
+                onClick = onOpenSpike,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp),
+            ) {
+                Text(
+                    text = "ASR spike",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

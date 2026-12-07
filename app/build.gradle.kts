@@ -37,6 +37,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -84,6 +85,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.haze)
+    implementation(libs.vosk.android)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
