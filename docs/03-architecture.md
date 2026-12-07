@@ -5,9 +5,9 @@
 - `minSdk 31` (Android 12, Realme 7 Pro), `targetSdk 36`, `compileSdk 36`.
 - JDK 17, Gradle 8.13, AGP 8.13.2.
 - Kotlin 2.2.21, KSP 2.2.21-2.0.5.
-- Jetpack Compose (BOM 2025.12.01), Material 3, Navigation Compose 2.9.8.
+- Jetpack Compose (BOM 2025.11.01), Material 3, Navigation Compose 2.9.8.
 - Room 2.8.2, DataStore 1.1.7, WorkManager 2.10.5, Media3 1.8.0.
-- Haze 1.7.3 для стеклянных поверхностей; при проблемах с производительностью —
+- Haze 1.6.10 для стеклянных поверхностей; при проблемах с производительностью —
   полупрозрачный fallback без blur.
 - Ручной DI (`AppContainer`), без Hilt: компонентов немного, тестируемость сохраняется.
 - Один модуль `:app` с пакетами по ответственности; выделение Gradle-модулей — только

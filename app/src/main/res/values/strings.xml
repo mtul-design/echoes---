@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ECHOES</string>
+    <string name="home_headline">Голос становится текстом</string>
+    <string name="home_subtitle">Нажмите на микрофон — ECHOES запишет и расшифрует речь.</string>
+</resources>

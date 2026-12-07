@@ -21,3 +21,6 @@ Thumbs.db
 # Local previews and temp files
 *.tmp
 *.swp
+
+# Agent workspace / ledger
+.superpowers/

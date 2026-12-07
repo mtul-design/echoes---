@@ -21,10 +21,10 @@
 - Секреты и ключи не коммитить; `local.properties` в `.gitignore`.
 - Conventional Commits, ветка `main`, задачи — отдельными коммитами.
 - Версии: AGP 8.13.2, Gradle 8.13, Kotlin 2.2.21, KSP 2.2.21-2.0.5,
-  Compose BOM 2025.12.01, Room 2.8.2, DataStore 1.1.7, Work 2.10.5,
-  Navigation 2.9.8, Lifecycle 2.9.4, Activity 1.12.4, Media3 1.8.0, Haze 1.7.3.
-  Если первый билд не сходится по metadata Kotlin/KSP — поднять Kotlin до 2.3.21,
-  KSP до 2.3.15, Room до 2.8.5 и зафиксировать это в `docs/03-architecture.md`.
+  Compose BOM 2025.11.01, Room 2.8.2, DataStore 1.1.7, Work 2.10.5,
+  Navigation 2.9.8, Lifecycle 2.9.4, Activity 1.12.4, Media3 1.8.0, Haze 1.6.10.
+  Compose 1.12/Haze 1.7.3 требуют compileSdk 37 и AGP 9.1; откат на BOM 2025.11.01
+  сохраняет AGP 8.13.2 и SDK 36.
 
 ## Review Focus
 
