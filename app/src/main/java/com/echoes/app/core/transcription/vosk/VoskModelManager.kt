@@ -6,14 +6,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.io.InputStream
 import java.util.zip.ZipInputStream
 
 class VoskModelManager(private val context: Context) {
-    private val modelsRoot = File(context.getExternalFilesDir(null) ?: context.filesDir, "models")
+    private val modelsRoot = File(context.filesDir, "models")
     val modelDir = File(modelsRoot, MODEL_NAME)
 
     fun isReady(): Boolean = File(modelDir, "conf").isDirectory
@@ -29,53 +27,20 @@ class VoskModelManager(private val context: Context) {
         modelsRoot.mkdirs()
         if (modelDir.exists()) modelDir.deleteRecursively()
 
-        val zip = File(context.cacheDir, "$MODEL_NAME.zip")
-        try {
-            download(zip, onProgress)
-            unzip(zip, modelsRoot)
-        } finally {
-            zip.delete()
+        onProgress(0f)
+        context.assets.open("models/$MODEL_NAME.zip").use { asset ->
+            unzip(BufferedInputStream(asset), modelsRoot)
         }
+        onProgress(1f)
 
         if (!isReady()) error("Модель распаковалась не полностью")
         modelDir
     }
 
-    private fun download(destination: File, onProgress: (Float) -> Unit) {
-        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20_000
-            readTimeout = 60_000
-            instanceFollowRedirects = true
-        }
-        try {
-            connection.connect()
-            if (connection.responseCode !in 200..299) {
-                error("Сервер модели ответил ${connection.responseCode}")
-            }
-            val total = connection.contentLengthLong
-            var read = 0L
-            connection.inputStream.use { input ->
-                FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        read += count
-                        if (total > 0) onProgress((read.toFloat() / total).coerceIn(0f, 1f))
-                    }
-                }
-            }
-            if (destination.length() < 1_000_000L) error("Файл модели скачался не полностью")
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun unzip(zip: File, destinationRoot: File) {
+    private fun unzip(input: InputStream, destinationRoot: File) {
         val canonicalRoot = destinationRoot.canonicalPath + File.separator
-        ZipInputStream(BufferedInputStream(FileInputStream(zip))).use { input ->
-            var entry = input.nextEntry
+        ZipInputStream(input).use { archive ->
+            var entry = archive.nextEntry
             while (entry != null) {
                 val output = File(destinationRoot, entry.name)
                 if (!output.canonicalPath.startsWith(canonicalRoot)) {
@@ -85,17 +50,16 @@ class VoskModelManager(private val context: Context) {
                     output.mkdirs()
                 } else {
                     output.parentFile?.mkdirs()
-                    FileOutputStream(output).use { input.copyTo(it) }
+                    FileOutputStream(output).use { archive.copyTo(it) }
                 }
-                input.closeEntry()
-                entry = input.nextEntry
+                archive.closeEntry()
+                entry = archive.nextEntry
             }
         }
     }
 
     companion object {
         const val MODEL_NAME = "vosk-model-small-ru-0.22"
-        private const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
         private const val MIN_FREE_BYTES = 300L * 1024 * 1024
     }
 }

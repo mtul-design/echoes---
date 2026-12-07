@@ -224,7 +224,7 @@ fun AsrSpikeScreen(onBack: () -> Unit) {
         ) {
             Text("Vosk small-ru · офлайн · 16 кГц", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Модель скачивается один раз (~45 МБ) и распознаёт русскую речь на устройстве.",
+                "Модель уже в приложении (~45 МБ) и распаковывается при первом запуске. Сеть не нужна.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -240,12 +240,12 @@ fun AsrSpikeScreen(onBack: () -> Unit) {
                                     val directory = manager.ensureModel { progress = it }
                                     loadModel(directory)
                                 } catch (t: Throwable) {
-                                    error = t.message ?: "Не удалось скачать модель"
+                                    error = t.message ?: "Не удалось подготовить модель"
                                     status = SpikeStatus.ERROR
                                 }
                             }
                         },
-                    ) { Text("Скачать модель") }
+                    ) { Text("Подготовить модель") }
                 }
 
                 SpikeStatus.DOWNLOADING -> {
@@ -253,7 +253,7 @@ fun AsrSpikeScreen(onBack: () -> Unit) {
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text("Скачиваем модель: ${(progress * 100).toInt()}%")
+                    Text("Распаковываем модель: ${(progress * 100).toInt()}%")
                 }
 
                 SpikeStatus.LOADING -> {
