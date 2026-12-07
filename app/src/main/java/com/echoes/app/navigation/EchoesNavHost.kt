@@ -67,6 +67,7 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 settingsRepository = container.settingsRepository,
+                aiSettingsRepository = container.aiSettingsRepository,
                 onBack = { navController.popBackStack() },
                 onOpenSpike = if (BuildConfig.DEBUG) {
                     { navController.navigate(Routes.SPIKE) }
@@ -82,6 +83,8 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
         ) { entry ->
             DetailScreen(
                 sessionRepository = container.sessionRepository,
+                aiClient = container.aiClient,
+                aiSettingsRepository = container.aiSettingsRepository,
                 sessionId = entry.arguments?.getString("sessionId").orEmpty(),
                 onBack = { navController.popBackStack() },
             )

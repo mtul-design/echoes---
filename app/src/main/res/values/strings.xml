@@ -106,4 +106,21 @@
     <string name="ai_copied">Промпт скопирован — вставьте в чат</string>
     <string name="ai_draft_warning">Текст не проверен — возможны неточности</string>
     <string name="export_soon">Экспорт появится следующим шагом</string>
+    <string name="ai_thinking">Считаем…</string>
+    <string name="ai_retry">Повторить</string>
+    <string name="ai_handoff">Открыть в AI-приложении</string>
+    <string name="ai_not_configured">Ключ не настроен. Откройте текст в AI-приложении.</string>
+    <string name="ai_close">Закрыть</string>
+    <string name="ai_copy_result">Скопировать ответ</string>
+    <string name="ai_result_copied">Ответ скопирован</string>
+    <string name="ai_settings_title">AI-обработка</string>
+    <string name="ai_settings_hint">Вставьте ключ Polza AI, чтобы саммари и главное считались в приложении. Без ключа они откроются в выбранном AI-приложении.</string>
+    <string name="ai_key_label">API-ключ Polza AI</string>
+    <string name="ai_key_saved">Ключ сохранён</string>
+    <string name="ai_model_label">Модель</string>
+    <string name="ai_model_hint">Например: openai/gpt-4o или anthropic/claude-3-5-sonnet</string>
+    <string name="ai_key_security">Ключ шифруется Android Keystore и остаётся на устройстве.</string>
+    <string name="ai_key_saved_toast">Ключ сохранён</string>
+    <string name="ai_key_removed_toast">Ключ удалён</string>
+    <string name="ai_key_remove">Удалить ключ</string>
 </resources>

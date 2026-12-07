@@ -64,6 +64,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import com.echoes.app.R
 import com.echoes.app.core.ai.AiAction
+import com.echoes.app.core.ai.AiClient
+import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
@@ -83,6 +85,8 @@ import kotlin.math.max
 @Composable
 fun DetailScreen(
     sessionRepository: SessionRepository,
+    aiClient: AiClient,
+    aiSettingsRepository: AiSettingsRepository,
     sessionId: String,
     onBack: () -> Unit,
 ) {
@@ -97,7 +101,8 @@ fun DetailScreen(
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var deleteOpen by remember { mutableStateOf(false) }
-    var aiAction by remember { mutableStateOf<AiAction?>(null) }
+    var aiHandoff by remember { mutableStateOf<AiAction?>(null) }
+    var aiResult by remember { mutableStateOf<AiAction?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -264,12 +269,24 @@ fun DetailScreen(
                             icon = Icons.Rounded.AutoAwesome,
                             label = stringResource(R.string.ai_summary),
                             modifier = Modifier.weight(1f),
-                        ) { aiAction = AiAction.SUMMARY }
+                        ) {
+                            if (aiSettingsRepository.read().isConfigured) {
+                                aiResult = AiAction.SUMMARY
+                            } else {
+                                aiHandoff = AiAction.SUMMARY
+                            }
+                        }
                         AiButton(
                             icon = Icons.Rounded.FormatListBulleted,
                             label = stringResource(R.string.ai_highlights),
                             modifier = Modifier.weight(1f),
-                        ) { aiAction = AiAction.HIGHLIGHTS }
+                        ) {
+                            if (aiSettingsRepository.read().isConfigured) {
+                                aiResult = AiAction.HIGHLIGHTS
+                            } else {
+                                aiHandoff = AiAction.HIGHLIGHTS
+                            }
+                        }
                     }
 
                     Row(
@@ -359,11 +376,24 @@ fun DetailScreen(
         )
     }
 
-    aiAction?.let { action ->
+    aiHandoff?.let { action ->
         AiHandoffSheet(
             action = action,
             transcript = session?.text.orEmpty(),
-            onDismiss = { aiAction = null },
+            onDismiss = { aiHandoff = null },
+        )
+    }
+
+    aiResult?.let { action ->
+        AiResultSheet(
+            action = action,
+            transcript = session?.text.orEmpty(),
+            aiClient = aiClient,
+            onDismiss = { aiResult = null },
+            onHandoff = {
+                aiResult = null
+                aiHandoff = action
+            },
         )
     }
 }

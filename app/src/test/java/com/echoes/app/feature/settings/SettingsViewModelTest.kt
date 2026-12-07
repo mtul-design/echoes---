@@ -4,6 +4,8 @@ import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.ThemeMode
+import com.echoes.app.core.ai.AiSettings
+import com.echoes.app.core.ai.AiSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +28,7 @@ class SettingsViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        viewModel = SettingsViewModel(FakeSettingsRepository())
+        viewModel = SettingsViewModel(FakeSettingsRepository(), FakeAiSettingsRepository())
     }
 
     @After
@@ -56,5 +58,17 @@ private class FakeSettingsRepository(
 
     override suspend fun update(transform: (Settings) -> Settings) {
         state.value = transform(state.value)
+    }
+}
+
+private class FakeAiSettingsRepository : AiSettingsRepository {
+    private var settings = AiSettings()
+    override fun read(): AiSettings = settings
+    override fun save(apiKey: String, model: String) {
+        settings = AiSettings(apiKey, model)
+    }
+
+    override fun clearKey() {
+        settings = settings.copy(apiKey = "")
     }
 }
