@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.echoes.app.core.ai.AiConnection
+import com.echoes.app.core.ai.AiModel
+import com.echoes.app.core.ai.AiModelsRepository
+import com.echoes.app.core.ai.AiModelsResult
 import com.echoes.app.core.ai.AiSettings
 import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SettingsRepository
@@ -11,13 +15,18 @@ import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.ThemeMode
 import com.echoes.app.core.model.VizStyle
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class SettingsViewModel(
     private val repository: SettingsRepository,
     private val aiRepository: AiSettingsRepository,
+    private val aiModelsRepository: AiModelsRepository,
 ) : ViewModel() {
     val state = repository.settings.stateIn(
         scope = viewModelScope,
@@ -25,8 +34,22 @@ class SettingsViewModel(
         initialValue = Settings(),
     )
 
-    private val _ai = kotlinx.coroutines.flow.MutableStateFlow(aiRepository.read())
-    val ai: kotlinx.coroutines.flow.StateFlow<AiSettings> = _ai
+    private val _ai = MutableStateFlow(aiRepository.read())
+    val ai: StateFlow<AiSettings> = _ai.asStateFlow()
+
+    private val _models = MutableStateFlow<AiModelsUiState>(AiModelsUiState.Idle)
+    val models: StateFlow<AiModelsUiState> = _models.asStateFlow()
+
+    fun loadModels(connection: AiConnection) {
+        if (_models.value is AiModelsUiState.Loading) return
+        _models.value = AiModelsUiState.Loading
+        viewModelScope.launch {
+            _models.value = when (val result = aiModelsRepository.fetchModels(connection)) {
+                is AiModelsResult.Success -> AiModelsUiState.Loaded(result.models)
+                is AiModelsResult.Error -> AiModelsUiState.Error(result.message)
+            }
+        }
+    }
 
     fun setTheme(theme: ThemeMode) = update { it.copy(theme = theme) }
 
@@ -42,14 +65,38 @@ class SettingsViewModel(
 
     fun setViz(viz: VizStyle) = update { it.copy(viz = viz) }
 
-    fun saveAi(apiKey: String, model: String) {
-        val effectiveKey = apiKey.trim().ifBlank { aiRepository.read().apiKey }
-        aiRepository.save(effectiveKey, model)
+    fun addConnection(name: String, baseUrl: String, apiKey: String, model: String) {
+        val connection = AiConnection(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { "AI" },
+            baseUrl = baseUrl.trim().ifBlank { AiSettings.DEFAULT_BASE_URL },
+            apiKey = apiKey.trim(),
+            model = model.trim().ifBlank { AiSettings.DEFAULT_MODEL },
+        )
+        if (connection.apiKey.isBlank()) return
+        aiRepository.add(connection)
         _ai.value = aiRepository.read()
     }
 
-    fun clearAiKey() {
-        aiRepository.clearKey()
+    fun updateConnection(id: String, name: String, baseUrl: String, apiKey: String, model: String) {
+        val existing = aiRepository.read().connections.firstOrNull { it.id == id } ?: return
+        val connection = existing.copy(
+            name = name.trim().ifBlank { existing.name },
+            baseUrl = baseUrl.trim().ifBlank { existing.baseUrl },
+            apiKey = apiKey.trim().ifBlank { existing.apiKey },
+            model = model.trim().ifBlank { existing.model },
+        )
+        aiRepository.update(connection)
+        _ai.value = aiRepository.read()
+    }
+
+    fun removeConnection(id: String) {
+        aiRepository.remove(id)
+        _ai.value = aiRepository.read()
+    }
+
+    fun selectConnection(id: String) {
+        aiRepository.select(id)
         _ai.value = aiRepository.read()
     }
 
@@ -63,8 +110,16 @@ class SettingsViewModel(
         fun factory(
             repository: SettingsRepository,
             aiRepository: AiSettingsRepository,
+            aiModelsRepository: AiModelsRepository,
         ) = viewModelFactory {
-            initializer { SettingsViewModel(repository, aiRepository) }
+            initializer { SettingsViewModel(repository, aiRepository, aiModelsRepository) }
         }
     }
+}
+
+sealed interface AiModelsUiState {
+    data object Idle : AiModelsUiState
+    data object Loading : AiModelsUiState
+    data class Loaded(val models: List<AiModel>) : AiModelsUiState
+    data class Error(val message: String) : AiModelsUiState
 }

@@ -1,4 +1,4 @@
-package com.echoes.app.feature.settings
+﻿package com.echoes.app.feature.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,14 +30,19 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.echoes.app.BuildConfig
 import com.echoes.app.R
+import com.echoes.app.core.ai.AiModelsRepository
 import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Palette
@@ -76,11 +85,12 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     settingsRepository: SettingsRepository,
     aiSettingsRepository: AiSettingsRepository,
+    aiModelsRepository: AiModelsRepository,
     onBack: () -> Unit,
     onOpenSpike: (() -> Unit)?,
 ) {
     val viewModel: SettingsViewModel = viewModel(
-        factory = SettingsViewModel.factory(settingsRepository, aiSettingsRepository),
+        factory = SettingsViewModel.factory(settingsRepository, aiSettingsRepository, aiModelsRepository),
     )
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val aiSettings by viewModel.ai.collectAsStateWithLifecycle()
@@ -89,15 +99,6 @@ fun SettingsScreen(
     val soon = stringResource(R.string.coming_soon)
     val autoLabel = stringResource(R.string.language_auto).substringBefore("-")
     val russianLabel = stringResource(R.string.language_ru)
-    val context = LocalContext.current
-    val keySaved = stringResource(R.string.ai_key_saved_toast)
-    val keyRemoved = stringResource(R.string.ai_key_removed_toast)
-    var aiKeyInput by remember { mutableStateOf("") }
-    var aiModelInput by remember { mutableStateOf("") }
-
-    LaunchedEffect(aiSettings.model) {
-        if (aiModelInput.isBlank()) aiModelInput = aiSettings.model
-    }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -225,73 +226,8 @@ fun SettingsScreen(
                 }
 
                 item {
-                    SectionTitle(stringResource(R.string.ai_settings_title))
-                    Text(
-                        text = stringResource(R.string.ai_settings_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (aiSettings.isConfigured) {
-                        Text(
-                            text = stringResource(R.string.ai_key_saved),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                    OutlinedTextField(
-                        value = aiKeyInput,
-                        onValueChange = { aiKeyInput = it },
-                        label = { Text(stringResource(R.string.ai_key_label)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                    )
-                    OutlinedTextField(
-                        value = aiModelInput,
-                        onValueChange = { aiModelInput = it },
-                        label = { Text(stringResource(R.string.ai_model_label)) },
-                        singleLine = true,
-                        supportingText = { Text(stringResource(R.string.ai_model_hint)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.ai_key_security),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    EchoPrimaryButton(
-                        text = stringResource(R.string.save),
-                        onClick = {
-                            viewModel.saveAi(aiKeyInput, aiModelInput)
-                            aiKeyInput = ""
-                            Toast.makeText(context, keySaved, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                    )
-                    if (aiSettings.isConfigured) {
-                        TextButton(
-                            onClick = {
-                                viewModel.clearAiKey()
-                                Toast.makeText(context, keyRemoved, Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.ai_key_remove),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
+                    AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings)
                 }
-
                 item {
                     SectionTitle(stringResource(R.string.data_section))
                     DataRow(

@@ -123,4 +123,22 @@
     <string name="ai_key_saved_toast">Ключ сохранён</string>
     <string name="ai_key_removed_toast">Ключ удалён</string>
     <string name="ai_key_remove">Удалить ключ</string>
+    <string name="ai_add_connection">Добавить API текстовой модели</string>
+    <string name="ai_no_connections">Пока нет подключений. Добавьте ключ, ссылку и модель.</string>
+    <string name="ai_name">Название</string>
+    <string name="ai_base_url">Ссылка (Base URL)</string>
+    <string name="ai_api_key">API-ключ</string>
+    <string name="ai_key_keep_hint">Оставьте пустым, чтобы сохранить текущий ключ</string>
+    <string name="ai_model">Модель</string>
+    <string name="ai_presets">Пресеты моделей</string>
+    <string name="ai_key_missing">Ключ не задан</string>
+    <string name="ai_select">Выбрать</string>
+    <string name="ai_models">Модели</string>
+    <string name="ai_edit">Изменить</string>
+    <string name="ai_edit_connection">Настроить API</string>
+    <string name="ai_delete_title">Удалить подключение?</string>
+    <string name="ai_delete_text">Ключ и настройки этой модели будут удалены с устройства.</string>
+    <string name="ai_load_models">Загрузить список моделей</string>
+    <string name="ai_available_count">Доступно %1$d моделей</string>
+    <string name="ai_search">Поиск по названию или ID</string>
 </resources>
