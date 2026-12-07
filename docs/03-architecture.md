@@ -1,0 +1,248 @@
+# ECHOES — архитектура Android
+
+## 1. Платформа и стек
+
+- `minSdk 31` (Android 12, Realme 7 Pro), `targetSdk 36`, `compileSdk 36`.
+- JDK 17, Gradle 8.13, AGP 8.13.2.
+- Kotlin 2.2.21, KSP 2.2.21-2.0.5.
+- Jetpack Compose (BOM 2025.12.01), Material 3, Navigation Compose 2.9.8.
+- Room 2.8.2, DataStore 1.1.7, WorkManager 2.10.5, Media3 1.8.0.
+- Haze 1.7.3 для стеклянных поверхностей; при проблемах с производительностью —
+  полупрозрачный fallback без blur.
+- Ручной DI (`AppContainer`), без Hilt: компонентов немного, тестируемость сохраняется.
+- Один модуль `:app` с пакетами по ответственности; выделение Gradle-модулей — только
+  если появятся реальные границы сборки.
+
+Версии фиксируются в `gradle/libs.versions.toml` и проверяются первым сборочным
+spike-ом. Если пара Kotlin/KSP/Compose не сходится, патч-версии меняются в рамках
+этого же stack-а, без смены архитектуры.
+
+## 2. Слои
+
+```
+app/
+  EchoesApplication.kt        AppContainer, миграции, каналы
+  MainActivity.kt             edge-to-edge, тема, NavHost
+  di/AppContainer.kt          репозитории, движки, воркеры
+
+core/model/                   доменные модели, enum-ы, ошибки
+core/data/                    Room, DAO, репозитории, DataStore
+core/audio/                   AudioRecord, AAC-энкодер, VAD, файлы
+core/transcription/           интерфейсы и реализации ASR
+core/ai/                      саммари, главное
+core/export/                  TXT/MD/DOCX, SAF, FileProvider
+core/ui/                      тема, компоненты, форматтеры
+
+feature/home/                 главный экран и запись
+feature/history/              список и поиск
+feature/detail/               запись, плеер, ИИ, экспорт
+feature/settings/             настройки
+
+service/RecordingService.kt   foreground service
+worker/RefineSessionWorker.kt финальный проход
+```
+
+Правило зависимостей: `feature → core`, `core → core/model`; `core/model` не знает
+ни о Room, ни о Compose. `service`/`worker` зависят от `core`, не от `feature`.
+
+## 3. Модель данных
+
+### Room
+
+`recording_sessions`
+
+| Поле | Тип | Примечание |
+|---|---|---|
+| id | String PK | UUID |
+| title | String | автоназвание или ручное |
+| createdAt | Long | epoch ms |
+| durationMs | Long | |
+| audioPath | String? | приватный файл `.m4a` |
+| status | String | DRAFT, REFINING, FINAL, DRAFT_ONLY |
+| language | String | auto/ru/en |
+| engine | String | «Черновик · локально», «Whisper · локально» |
+| revision | Int | растёт при финале |
+| deletedAt | Long? | корзина, TTL 14 дней |
+| aiHash | String? | хэш текста для staleness |
+
+`transcripts`
+
+| Поле | Тип |
+|---|---|
+| id | String PK |
+| sessionId | String FK → sessions |
+| revision | Int |
+| engineId | String |
+| modelId | String |
+| language | String |
+| createdAt | Long |
+| status | String |
+
+`segments`
+
+| Поле | Тип |
+|---|---|
+| id | String PK |
+| transcriptId | String FK → transcripts |
+| startMs / endMs | Long |
+| text | String |
+| confidence | Float? |
+
+`ai_insights`
+
+| Поле | Тип |
+|---|---|
+| id | String PK |
+| sessionId | String FK |
+| kind | String (SUMMARY / HIGHLIGHTS) |
+| contentJson | String |
+| sourceHash | String |
+| createdAt | Long |
+
+Индексы: `sessionId`, `deletedAt`, `createdAt`, `transcriptId`. Удаление сессии — soft
+delete; purge после 14 дней, аудио удаляется вместе с записью.
+
+Правки пользователя и ИИ не меняют FINAL-ревизию: они живут в отдельных таблицах/полях.
+
+### DataStore
+
+`echoes_settings`: theme, palette, language, liveText, saveAudio, autoTitle, viz,
+audioAsked. Все чтения — Flow, запись — suspend.
+
+## 4. Интерфейсы
+
+```kotlin
+interface StreamingTranscriber {
+    val events: Flow<TranscriptionEvent>
+    suspend fun start(language: String)
+    fun accept(samples: ShortArray)
+    suspend fun finish()
+}
+
+sealed interface TranscriptionEvent {
+    data class Partial(val text: String) : TranscriptionEvent
+    data class Final(val startMs: Long, val endMs: Long, val text: String) : TranscriptionEvent
+}
+
+interface FinalTranscriber {
+    suspend fun transcribe(audio: File, language: String): FinalTranscript
+}
+
+interface InsightGenerator {
+    suspend fun summary(text: String): String
+    suspend fun highlights(text: String): Highlights
+}
+
+interface SessionRepository { /* Flow<List<Session>>, get, save, rename, trash, restore */ }
+interface SettingsRepository { /* Flow<Settings>, update */ }
+interface TranscriptExporter { fun export(session: Session, format: Format): ExportedFile }
+```
+
+Фабрики движков возвращают реальный движок, если модель скачана, иначе
+`NoopStreamingTranscriber` + статус «текст после остановки». Замена движка — только
+через DI, UI не знает о sherpa/Whisper.
+
+## 5. Запись
+
+- `RecordingEngine` — app-scoped состояние: `Idle`, `Recording`, `Paused`, `Stopping`,
+  `Finished`, `Error`. Единый источник истины для UI и сервиса.
+- `RecordingService` — foreground service с `foregroundServiceType="microphone"`,
+  постоянное уведомление с паузой/стопом, `START_NOT_STICKY`.
+- `AudioRecord` 16 кГц, mono, PCM16; один поток раздаёт данные:
+  1) AAC-энкодеру (MediaCodec + MediaMuxer) в `.m4a`;
+  2) потоковому ASR, если модель доступна.
+- Аудиофайл — `filesDir/recordings/<sessionId>.m4a`; черновик текста — в Room/сессии
+  каждые 2.5 с и при каждом Final-сегменте.
+- Пауза останавливает чтение микрофона, таймер замораживается; продолжение —
+  новый отрезок, таймкоды сквозные.
+- Закрытие приложения/процесса: сервис сохраняет уже полученный текст и черновик;
+  при следующем запуске — баннер «Незавершённая запись» с восстановлением.
+- Проверка свободного места (`StatFs`) и предупреждение до старта.
+- Аудиофокус: при звонке — пауза и уведомление.
+
+## 6. Финальный проход
+
+- После «Стоп» сессия сохраняется сразу (`DRAFT`), UI не ждёт.
+- `RefineSessionWorker` (CoroutineWorker) ставится уникально по `sessionId`.
+- VAD режет аудио по паузам с перекрытием 300–500 мс; куски < лимита провайдера.
+- `FinalTranscriber`:
+  - MVP: локальный whisper.cpp (quantized tiny/base), офлайн;
+  - позже: облачный Whisper/Vosk через тот же интерфейс, с ключом/бэкендом.
+- Сегменты склеиваются, дубли на стыках убираются по таймкодам.
+- Ошибка: retry с backoff; fallback на другой движок; иначе `DRAFT_ONLY` +
+  «Уточнить текст» (ручной запуск).
+- Успех: транзакция — новый transcript `FINAL`, старый остаётся ревизией.
+- Замена в UI: по сегментам, без прыжка; если пользователь скроллит/выделяет —
+  отложить на 2–3 с.
+
+## 7. ИИ
+
+- MVP: `ExtractiveInsightGenerator` — TextRank-подобное саммари и список главного
+  с отделением задач. Полностью офлайн, без выдуманных фактов.
+- Позже: `RemoteLlmInsightGenerator` за тем же интерфейсом; ключ/бэкенд не в MVP.
+- Результат привязан к `textHash`; при расхождении — «Текст изменился, обновить?».
+- Для `DRAFT_ONLY` — предупреждение «Текст не проверен».
+- Оригинальный текст не изменяется.
+
+## 8. Экспорт
+
+- `TranscriptExporter` создаёт `ExportedFile(name, mime, bytes)`.
+- TXT — UTF-8 текст.
+- MD — заголовок, дата, длительность, текст.
+- DOCX — минимальный OOXML zip: `[Content_Types].xml`, `_rels/.rels`,
+  `word/document.xml`; заголовок, дата, абзацы, поля. Без Apache POI.
+- Сохранение: `ActivityResultContracts.CreateDocument` (SAF).
+- Шаринг: FileProvider + `ACTION_SEND`; MIME по формату.
+- Саммари/главное — отдельный MD из карточки.
+
+## 9. Разрешения и фон
+
+Manifest:
+
+- `RECORD_AUDIO` (runtime).
+- `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE` (34+), `POST_NOTIFICATIONS` (33+).
+- `WAKE_LOCK` — только если нужно удержание CPU при записи.
+- `service android:foregroundServiceType="microphone"`, `exported=false`.
+- FileProvider `exported=false`, `grantUriPermissions=true`.
+
+Поведение:
+
+- Старт записи — только из foreground-активити.
+- Нет разрешения — шит с объяснением и переходом в настройки.
+- Уведомления запрещены (33+) — запись всё равно работает, но показываем подсказку.
+- Realme UI: экран «Разрешить работу в фоне» (battery optimization) + постоянное
+  уведомление. Не блокировать запись, но объяснить.
+- Android 12+: microphone indicator; не пытаться обойти.
+- Android 14+: `FOREGROUND_SERVICE_MICROPHONE` в manifest; проверка версии.
+
+## 10. Ошибки и восстановление
+
+- Доменные ошибки: `NoPermission`, `NoSpace`, `NoNetwork`, `ModelMissing`,
+  `AsrFailed`, `AiFailed`, `ExportFailed`; UI переводит в человеческий текст.
+- Никаких `Exception 403` на экране.
+- Запись и уже распознанный текст сохраняются при любой ошибке.
+- ASR-ошибка не останавливает запись; кнопка «Повторить» перезапускает движок.
+- Работа в фоне: сервис + WorkManager; процесс death не теряет черновик.
+- Логи — только debug; в release без PII/текста записей.
+
+## 11. Тестирование
+
+- JVM unit: state machine записи, репозитории с fake DAO, auto-title, text hash,
+  VAD chunker, extractive summary/highlights, TXT/MD/DOCX (ZipInputStream + XML).
+- Room instrumented: DAO, миграции, soft delete/purge.
+- Compose UI tests: главный, запись, завершение, история, деталь, настройки
+  (по возможности; нужен эмулятор/устройство).
+- Скриншот-тесты — после стабилизации; не блокируют MVP.
+- CI: `./gradlew testDebugUnitTest lintDebug assembleDebug` на JDK 17 + Android SDK 36.
+- Ручная проверка на Realme 7 Pro (Android 12) перед релизом.
+
+## 12. Риски
+
+| Риск | План |
+|---|---|
+| sherpa-onnx AAR/модель не собирается | spike в начале; fallback на Vosk (AAR + RU-модель) или локальный Whisper; интерфейс уже готов |
+| whisper.cpp медленный на 720G | quantized tiny/base, чанки, WorkManager, прогресс/отмена |
+| Haze blur просаживает fps | профилировать; fallback на полупрозрачные слои |
+| Realme UI убивает сервис | battery optimization prompt + постоянное уведомление + сохранение каждые 2.5 с |
+| Долгая запись и память | AAC, проверка StatFs, предупреждение, удаление аудио по настройке |
+| Модель 50–100 МБ | скачивание с прогрессом, проверка SHA, возможность отменить |
