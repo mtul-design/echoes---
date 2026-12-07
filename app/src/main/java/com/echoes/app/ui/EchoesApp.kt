@@ -1,36 +1,52 @@
 package com.echoes.app.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import com.echoes.app.BuildConfig
-import com.echoes.app.spike.AsrSpikeScreen
-import com.echoes.app.ui.home.EchoesHomePlaceholder
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.echoes.app.EchoesApplication
+import com.echoes.app.core.model.Settings
+import com.echoes.app.core.model.ThemeMode
+import com.echoes.app.di.LocalAppContainer
+import com.echoes.app.navigation.EchoesNavHost
+import com.echoes.app.ui.theme.EchoesTheme
+import com.echoes.app.ui.theme.toUiPalette
+import com.echoes.app.ui.theme.toUiTheme
 
 @Composable
 fun EchoesApp() {
-    var showSpike by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val container = remember(context) {
+        (context.applicationContext as EchoesApplication).container
+    }
+    val settings by container.settingsRepository.settings
+        .collectAsStateWithLifecycle(initialValue = Settings())
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
+    val dark = when (settings.theme) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+
+    EchoesTheme(
+        mode = settings.theme.toUiTheme(),
+        palette = settings.palette.toUiPalette(),
     ) {
-        if (BuildConfig.DEBUG && showSpike) {
-            AsrSpikeScreen(onBack = { showSpike = false })
-        } else {
-            EchoesHomePlaceholder(
-                onOpenSpike = if (BuildConfig.DEBUG) {
-                    { showSpike = true }
-                } else {
-                    null
-                },
-            )
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background,
+        ) {
+            SystemBars(dark = dark)
+            CompositionLocalProvider(LocalAppContainer provides container) {
+                EchoesNavHost()
+            }
         }
     }
 }

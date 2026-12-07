@@ -16,14 +16,22 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
-class SettingsRepository(private val dataStore: DataStore<Preferences>) {
-    val settings: Flow<Settings> = dataStore.data
+interface SettingsRepository {
+    val settings: Flow<Settings>
+
+    suspend fun update(transform: (Settings) -> Settings)
+}
+
+class DataStoreSettingsRepository(
+    private val dataStore: DataStore<Preferences>,
+) : SettingsRepository {
+    override val settings: Flow<Settings> = dataStore.data
         .catch { error ->
             if (error is IOException) emit(emptyPreferences()) else throw error
         }
         .map { it.toSettings() }
 
-    suspend fun update(transform: (Settings) -> Settings) {
+    override suspend fun update(transform: (Settings) -> Settings) {
         dataStore.edit { preferences ->
             preferences.write(transform(preferences.toSettings()))
         }

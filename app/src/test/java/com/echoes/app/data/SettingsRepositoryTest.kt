@@ -3,7 +3,7 @@ package com.echoes.app.data
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import com.echoes.app.core.data.SettingsRepository
+import com.echoes.app.core.data.DataStoreSettingsRepository
 import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.ThemeMode
 import com.echoes.app.core.model.VizStyle
@@ -26,7 +26,7 @@ import java.util.UUID
 class SettingsRepositoryTest {
     private lateinit var scope: TestScope
     private lateinit var file: File
-    private lateinit var repository: SettingsRepository
+    private lateinit var repository: DataStoreSettingsRepository
 
     @Before
     fun setUp() {
@@ -39,7 +39,7 @@ class SettingsRepositoryTest {
             scope = scope,
             produceFile = { file },
         )
-        repository = SettingsRepository(dataStore)
+        repository = DataStoreSettingsRepository(dataStore)
     }
 
     @After

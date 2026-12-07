@@ -1,0 +1,272 @@
+package com.echoes.app.feature.home
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.echoes.app.BuildConfig
+import com.echoes.app.R
+import com.echoes.app.core.data.SessionRepository
+import com.echoes.app.core.data.SettingsRepository
+import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.ui.components.EchoChip
+import com.echoes.app.ui.components.GlassIconButton
+import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.MicButton
+import com.echoes.app.ui.formatDate
+import com.echoes.app.ui.formatDuration
+import kotlinx.coroutines.launch
+
+@Composable
+fun HomeScreen(
+    sessionRepository: SessionRepository,
+    settingsRepository: SettingsRepository,
+    onHistory: () -> Unit,
+    onSettings: () -> Unit,
+    onOpenSession: (String) -> Unit,
+    onOpenSpike: (() -> Unit)?,
+) {
+    val viewModel: HomeViewModel = viewModel(
+        factory = HomeViewModel.factory(sessionRepository, settingsRepository),
+    )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val soon = stringResource(R.string.recording_soon)
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(460.dp)
+                .align(Alignment.BottomCenter)
+                .offset(y = 170.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.22f else 0.14f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    CircleShape,
+                )
+                .blur(70.dp),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandMark()
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.labelLarge,
+                    letterSpacing = 3.sp,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.weight(1f))
+                GlassIconButton(
+                    icon = Icons.Rounded.History,
+                    contentDescription = stringResource(R.string.history),
+                    onClick = onHistory,
+                )
+                Spacer(Modifier.width(8.dp))
+                GlassIconButton(
+                    icon = Icons.Rounded.Tune,
+                    contentDescription = stringResource(R.string.settings),
+                    onClick = onSettings,
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                MicButton(
+                    onClick = {
+                        if (BuildConfig.DEBUG && onOpenSpike != null) {
+                            onOpenSpike()
+                        } else {
+                            scope.launch { snackbar.showSnackbar(soon) }
+                        }
+                    },
+                    contentDescription = stringResource(R.string.mic_start),
+                )
+                Spacer(Modifier.height(26.dp))
+                Text(
+                    text = stringResource(R.string.home_headline),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.home_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EchoChip(text = languageLabel(state.language), dot = true)
+                    EchoChip(
+                        text = stringResource(
+                            if (state.saveAudio) R.string.mode_audio else R.string.mode_text,
+                        ),
+                    )
+                }
+            }
+
+            state.lastSession?.let { session ->
+                LastSessionRow(
+                    session = session,
+                    onClick = { onOpenSession(session.id) },
+                )
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 20.dp),
+        )
+    }
+}
+
+@Composable
+private fun BrandMark() {
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(18.dp)) {
+        val heights = listOf(0.38f, 0.62f, 0.9f, 0.62f, 0.38f)
+        val gap = size.width / 5f
+        heights.forEachIndexed { index, fraction ->
+            val x = gap * index + gap / 2f
+            val half = size.height * fraction / 2f
+            drawLine(
+                color = accent,
+                start = Offset(x, size.height / 2f - half),
+                end = Offset(x, size.height / 2f + half),
+                strokeWidth = 1.6.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LastSessionRow(
+    session: SessionSummary,
+    onClick: () -> Unit,
+) {
+    GlassSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = session.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${formatDate(session.createdAt)} · ${formatDuration(session.durationMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun languageLabel(language: String): String = when (language) {
+    "ru" -> stringResource(R.string.language_ru)
+    "en" -> stringResource(R.string.language_en)
+    else -> stringResource(R.string.language_auto)
+}

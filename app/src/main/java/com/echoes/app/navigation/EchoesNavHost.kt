@@ -1,0 +1,83 @@
+package com.echoes.app.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.echoes.app.BuildConfig
+import com.echoes.app.di.AppContainer
+import com.echoes.app.di.LocalAppContainer
+import com.echoes.app.feature.detail.DetailPlaceholder
+import com.echoes.app.feature.history.HistoryPlaceholder
+import com.echoes.app.feature.home.HomeScreen
+import com.echoes.app.feature.settings.SettingsScreen
+import com.echoes.app.spike.AsrSpikeScreen
+
+private object Routes {
+    const val HOME = "home"
+    const val HISTORY = "history"
+    const val SETTINGS = "settings"
+    const val DETAIL = "detail/{sessionId}"
+    const val SPIKE = "spike"
+
+    fun detail(sessionId: String) = "detail/$sessionId"
+}
+
+@Composable
+fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
+    val navController = rememberNavController()
+
+    NavHost(
+        navController = navController,
+        startDestination = Routes.HOME,
+    ) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                sessionRepository = container.sessionRepository,
+                settingsRepository = container.settingsRepository,
+                onHistory = { navController.navigate(Routes.HISTORY) },
+                onSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenSession = { navController.navigate(Routes.detail(it)) },
+                onOpenSpike = if (BuildConfig.DEBUG) {
+                    { navController.navigate(Routes.SPIKE) }
+                } else {
+                    null
+                },
+            )
+        }
+
+        composable(Routes.HISTORY) {
+            HistoryPlaceholder(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                settingsRepository = container.settingsRepository,
+                onBack = { navController.popBackStack() },
+                onOpenSpike = if (BuildConfig.DEBUG) {
+                    { navController.navigate(Routes.SPIKE) }
+                } else {
+                    null
+                },
+            )
+        }
+
+        composable(
+            route = Routes.DETAIL,
+            arguments = listOf(navArgument("sessionId") { type = NavType.StringType }),
+        ) { entry ->
+            DetailPlaceholder(
+                sessionId = entry.arguments?.getString("sessionId").orEmpty(),
+                onBack = { navController.popBackStack() },
+            )
+        }
+
+        if (BuildConfig.DEBUG) {
+            composable(Routes.SPIKE) {
+                AsrSpikeScreen(onBack = { navController.popBackStack() })
+            }
+        }
+    }
+}
