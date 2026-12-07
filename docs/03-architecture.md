@@ -177,16 +177,18 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 
 ## 7. ИИ
 
-- `AiClient` (Polza AI, OpenAI-compatible) + `AiHandoffSheet`.
-- Ключ Polza AI хранится в `AiSettingsStore` (AES-GCM через Android Keystore);
-  в DataStore/Room/логах ключа нет.
-- С ключом «Саммари»/«Главное» выполняются в приложении и показываются в шторке;
-  без ключа — handoff в установленное AI-приложение или системный chooser.
+- `AiClient` (OpenAI-compatible) + `AiHandoffSheet`.
+- `AiSettingsStore`: список `AiConnection(id, name, baseUrl, apiKey, model)` в одном
+  JSON, зашифрованном AES-GCM через Android Keystore; в DataStore/Room/логах ключа нет.
+- UI: компактный список подключений, «Добавить API текстовой модели», раскрытие/сворачивание,
+  выбор активного, редактирование, удаление; список моделей из `${baseUrl}/models` и пресеты.
+- С подключением «Саммари»/«Главное» выполняются в приложении и показываются в шторке;
+  без подключения — handoff в установленное AI-приложение или системный chooser.
 - Промпт строится `buildAiPrompt`; оригинальный текст не меняется.
 - Результат в Room пока не сохраняется (MVP); добавляется отдельной задачей.
 - Ошибки: 401/403 — ключ, 402 — баланс, 429 — лимит, 5xx — сервис; без технических
   кодов на экране. При ошибке доступен повтор и handoff.
-- Ключи не логировать; `AiSettingsStore.clearKey()` для удаления.
+- Ключи не логировать; удаление подключения удаляет его ключ.
 
 ## 8. Экспорт
 
