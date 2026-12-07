@@ -40,7 +40,10 @@
   и Polza/OpenAI/Groq (STT). Без текстового подключения — handoff в AI-приложение.
 - Экспорт TXT/MD/DOCX через FileProvider + системный «Поделиться» сразу после выбора формата.
 - UI-кнопки — pill (CircleShape); волны/спектр повторяют формулы прототипа.
-- Лаунчер: adaptive icon с 5-полосным waveform; minSdk 31.
+- Иконка лаунчера: 4 adaptive-icon варианта (Lavender/Mint/Sunset/Graphite) через
+  `activity-alias`; `PaletteIconManager` включает нужный alias при смене палитры.
+- Лаунчер: adaptive icon с 5-полосным waveform; 4 варианта под палитры, переключаются
+  через `activity-alias` + `PaletteIconManager` при смене палитры; minSdk 31.
 
 ## Code style and rules
 

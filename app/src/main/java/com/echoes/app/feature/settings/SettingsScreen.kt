@@ -1,6 +1,5 @@
 ﻿package com.echoes.app.feature.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,6 +75,7 @@ import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SegmentedControl
 import com.echoes.app.ui.components.SwitchRow
+import com.echoes.app.ui.PaletteIconManager
 import com.echoes.app.ui.theme.toUiPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -102,6 +102,7 @@ fun SettingsScreen(
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val aiSettings by viewModel.ai.collectAsStateWithLifecycle()
     val speechSettings by viewModel.speech.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val soon = stringResource(R.string.coming_soon)
@@ -153,7 +154,10 @@ fun SettingsScreen(
                     Spacer(Modifier.height(10.dp))
                     PaletteGrid(
                         selected = settings.palette,
-                        onSelected = viewModel::setPalette,
+                        onSelected = { palette ->
+                            viewModel.setPalette(palette)
+                            PaletteIconManager.apply(context, palette)
+                        },
                     )
                     Spacer(Modifier.height(10.dp))
                     PalettePreview()
