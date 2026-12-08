@@ -195,7 +195,11 @@ class RecordingController(
                     } else {
                         null
                     }
-                    when (val result = sttClient.transcribe(connection, chunk, settings.language)) {
+                    var result = sttClient.transcribe(connection, chunk, settings.language)
+                    if (result is SttResult.Error) {
+                        result = sttClient.transcribe(connection, chunk, settings.language)
+                    }
+                    when (result) {
                         is SttResult.Success -> texts += result.text
                         is SttResult.Error -> {
                             cloudError = result.message
