@@ -55,10 +55,12 @@ class AppContainer(context: Context) {
     init {
         recordingController.warmUp()
         appScope.launch {
-            sessionRepository.purgeExpired(
-                now = System.currentTimeMillis(),
-                ttlMs = SessionRepository.TRASH_TTL_MS,
-            ).forEach { path -> runCatching { File(path).delete() } }
+            runCatching {
+                sessionRepository.purgeExpired(
+                    now = System.currentTimeMillis(),
+                    ttlMs = SessionRepository.TRASH_TTL_MS,
+                ).forEach { path -> runCatching { File(path).delete() } }
+            }
         }
     }
 }

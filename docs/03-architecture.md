@@ -182,7 +182,10 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 ## 7. ИИ
 
 - `AiClient`: OpenAI-compatible `/chat/completions` и Anthropic `/messages`;
-  `SttClient`: `/audio/transcriptions` (multipart WAV); при «авто» — `language=ru` + русский prompt.
+- `SttClient`: `/audio/transcriptions` (multipart WAV); при «авто» — `language=ru` + русский prompt.
+- `Wav16kExporter`: временная 16 кГц копия для STT; `WavChunker` режет её на части
+  до 6 мин / 11.5 МБ по самой тихой 300-мс паузе после 5 мин. Части уходят
+  последовательно в `/audio/transcriptions`, результаты склеиваются по порядку.
 - `AiSettingsStore`: список `AiConnection(id, name, baseUrl, apiKey, model)` в одном
   JSON, зашифрованном AES-GCM через Android Keystore; в DataStore/Room/логах ключа нет.
   Отдельный store для текстовых и STT-подключений.

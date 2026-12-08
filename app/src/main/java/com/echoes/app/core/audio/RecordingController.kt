@@ -61,6 +61,9 @@ class RecordingController(
     private val _finishSheet = MutableStateFlow(false)
     val finishSheet: StateFlow<Boolean> = _finishSheet.asStateFlow()
 
+    private val _sttProgress = MutableStateFlow<String?>(null)
+    val sttProgress: StateFlow<String?> = _sttProgress.asStateFlow()
+
     private val _sessionId = MutableStateFlow<String?>(null)
     val sessionId: StateFlow<String?> = _sessionId.asStateFlow()
 
@@ -177,46 +180,59 @@ class RecordingController(
         if (connection != null && connection.apiKey.isNotBlank() && audio?.exists() == true) {
             _transcribing.value = true
             val tempUpload = File(audio.parentFile, "${audio.nameWithoutExtension}_16k.wav")
-            val upload = if (Wav16kExporter.export(audio, tempUpload)) {
+            val uploadBase = if (Wav16kExporter.export(audio, tempUpload)) {
                 tempUpload
             } else {
                 tempUpload.delete()
                 audio
             }
+            val chunks = WavChunker.split(uploadBase, audio.parentFile)
             try {
-                when (val result = sttClient.transcribe(connection, upload, settings.language)) {
-                    is SttResult.Success -> {
-                        finalText = result.text
-                        val transcript = draftTranscript
-                        if (transcript != null) {
-                            val durationMs = engine.elapsedMs.value
-                            sessionRepository.saveFinal(
-                                sessionId = id,
-                                finalTranscript = transcript.copy(
-                                    engineId = "Облако · ${connection.name}",
-                                    modelId = connection.model,
-                                ),
-                                segments = listOf(
-                                    Segment(
-                                        id = "${transcript.id}-cloud",
-                                        transcriptId = transcript.id,
-                                        startMs = 0,
-                                        endMs = durationMs,
-                                        text = finalText,
-                                    ),
-                                ),
-                            )
+                val texts = mutableListOf<String>()
+                for ((index, chunk) in chunks.withIndex()) {
+                    _sttProgress.value = if (chunks.size > 1) {
+                        "Расшифровываем ${index + 1}/${chunks.size}…"
+                    } else {
+                        null
+                    }
+                    when (val result = sttClient.transcribe(connection, chunk, settings.language)) {
+                        is SttResult.Success -> texts += result.text
+                        is SttResult.Error -> {
+                            cloudError = result.message
+                            break
                         }
                     }
-
-                    is SttResult.Error -> {
-                        cloudError = result.message
-                        sessionRepository.markDraftOnly(id, "Черновик · локально")
+                }
+                if (cloudError == null && texts.isNotEmpty()) {
+                    finalText = texts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
+                    val transcript = draftTranscript
+                    if (transcript != null) {
+                        val durationMs = engine.elapsedMs.value
+                        sessionRepository.saveFinal(
+                            sessionId = id,
+                            finalTranscript = transcript.copy(
+                                engineId = "Облако · ${connection.name}",
+                                modelId = connection.model,
+                            ),
+                            segments = listOf(
+                                Segment(
+                                    id = "${transcript.id}-cloud",
+                                    transcriptId = transcript.id,
+                                    startMs = 0,
+                                    endMs = durationMs,
+                                    text = finalText,
+                                ),
+                            ),
+                        )
                     }
+                } else {
+                    sessionRepository.markDraftOnly(id, "Черновик · локально")
                 }
             } finally {
                 _transcribing.value = false
+                _sttProgress.value = null
                 tempUpload.delete()
+                chunks.forEach { chunk -> if (chunk != audio) chunk.delete() }
             }
         } else {
             sessionRepository.markDraftOnly(id, "Черновик · локально")
@@ -290,6 +306,7 @@ class RecordingController(
         _preparing.value = false
         _transcribing.value = false
         _finishSheet.value = false
+        _sttProgress.value = null
         draftTranscript = null
         audioFile = null
     }

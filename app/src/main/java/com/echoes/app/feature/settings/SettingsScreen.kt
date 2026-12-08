@@ -52,9 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -77,7 +75,6 @@ import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SegmentedControl
 import com.echoes.app.ui.components.SwitchRow
-import com.echoes.app.ui.PaletteIconManager
 import com.echoes.app.ui.theme.toUiPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -106,7 +103,6 @@ fun SettingsScreen(
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val aiSettings by viewModel.ai.collectAsStateWithLifecycle()
     val speechSettings by viewModel.speech.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var clearConfirm by remember { mutableStateOf(false) }
@@ -159,21 +155,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(10.dp))
                     PaletteGrid(
                         selected = settings.palette,
-                        onSelected = { palette ->
-                            viewModel.setPalette(palette)
-                            PaletteIconManager.apply(context, palette)
-                        },
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PalettePreview()
-                    Text(
-                        text = stringResource(R.string.preview_caption),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
+                        onSelected = viewModel::setPalette,
                     )
                 }
 
@@ -447,60 +429,6 @@ private fun PaletteCard(
             }
         }
     }
-}
-
-@Composable
-private fun PalettePreview() {
-    GlassSurface(
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(12.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        val primary = MaterialTheme.colorScheme.primary
-        val secondary = MaterialTheme.colorScheme.secondary
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(secondary, primary))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Mic,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PreviewLine(fraction = 0.7f)
-                PreviewLine(fraction = 1f, accent = true)
-                PreviewLine(fraction = 0.45f)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PreviewLine(fraction: Float, accent: Boolean = false) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth(fraction)
-            .height(7.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(
-                if (accent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                } else {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                },
-            ),
-    )
 }
 
 @Composable

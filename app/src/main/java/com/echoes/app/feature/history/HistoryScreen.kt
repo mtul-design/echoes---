@@ -222,13 +222,23 @@ fun HistoryScreen(
                     more = null
                 }
                 SheetAction(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) {
-                    copyText(context, session.snippet)
-                    Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                     more = null
+                    scope.launch {
+                        val full = sessionRepository.observeSession(session.id).first()
+                        copyText(context, full?.text ?: session.snippet)
+                        Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                    }
                 }
                 SheetAction(Icons.Rounded.Share, stringResource(R.string.share)) {
-                    shareText(context, session)
                     more = null
+                    scope.launch {
+                        val full = sessionRepository.observeSession(session.id).first()
+                        shareText(
+                            context,
+                            full?.title ?: session.title,
+                            full?.text ?: session.snippet,
+                        )
+                    }
                 }
                 SheetAction(Icons.Rounded.Download, stringResource(R.string.export)) {
                     more = null
@@ -454,11 +464,11 @@ private fun copyText(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("ECHOES", text))
 }
 
-private fun shareText(context: Context, session: SessionSummary) {
+private fun shareText(context: Context, title: String, text: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, session.title)
-        putExtra(Intent.EXTRA_TEXT, session.snippet)
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
     }
-    context.startActivity(Intent.createChooser(intent, session.title))
+    context.startActivity(Intent.createChooser(intent, title))
 }

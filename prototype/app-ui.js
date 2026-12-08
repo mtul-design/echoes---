@@ -913,11 +913,6 @@ function renderSettings() {
           '<span class="sw" style="background:linear-gradient(145deg,' + p.a2 + ',' + p.a + ')"></span>' +
           '<span class="nm">' + p.name + '</span><span class="chk">✓</span></button>';
       }).join('') + '</div>' +
-      '<div class="preview">' +
-        '<div class="prev-mic">' + svg('mic', 20) + '</div>' +
-        '<div class="prev-lines"><i></i><i></i><i></i></div>' +
-      '</div>' +
-      '<div class="prev-cap">Превью акцента в интерфейсе</div>' +
     '</div>' +
     '<div class="group"><div class="group-title">Запись</div>' +
       '<div class="setting"><div class="txt"><div class="s-title">Язык распознавания</div><div class="s-sub">Авто определяет язык по речи</div></div>' +

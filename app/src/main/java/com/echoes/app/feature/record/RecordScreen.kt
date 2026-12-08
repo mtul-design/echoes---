@@ -122,6 +122,7 @@ fun RecordScreen(
     val level by controller.level.collectAsStateWithLifecycle()
     val createdAt by controller.createdAt.collectAsStateWithLifecycle()
     val transcribing by controller.transcribing.collectAsStateWithLifecycle()
+    val sttProgress by controller.sttProgress.collectAsStateWithLifecycle()
     val finishSheet by controller.finishSheet.collectAsStateWithLifecycle()
     val cloudTranscription = remember {
         container.speechSettingsRepository.read().isConfigured
@@ -679,6 +680,7 @@ fun RecordScreen(
             durationMs = elapsed,
             segmentsText = fullText,
             transcribing = transcribing,
+            sttProgress = sttProgress,
             onContinue = {
                 val wasFinished = state is RecordingState.Finished
                 controller.cancelFinish()
@@ -714,6 +716,7 @@ private fun FinishSheet(
     durationMs: Long,
     segmentsText: String,
     transcribing: Boolean,
+    sttProgress: String?,
     onContinue: () -> Unit,
     onSave: () -> Unit,
     onOverwrite: () -> Unit,
@@ -789,6 +792,17 @@ private fun FinishSheet(
                 modifier = Modifier.fillMaxWidth(),
                 loading = transcribing,
             )
+            if (transcribing && sttProgress != null) {
+                Text(
+                    text = sttProgress,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                )
+            }
             Spacer(Modifier.height(8.dp))
             EchoGhostButton(
                 text = stringResource(R.string.overwrite),
