@@ -23,7 +23,7 @@
     <string name="language_title">Язык распознавания</string>
     <string name="language_sub">Авто определяет язык по речи</string>
     <string name="live_text">Живой текст</string>
-    <string name="live_text_sub">Распознавание на лету — расходует батарею</string>
+    <string name="live_text_sub">Показывать текст во время записи</string>
     <string name="save_audio">Сохранять аудио</string>
     <string name="save_audio_sub">Дорожка рядом с транскрибацией</string>
     <string name="auto_title">Автоназвание</string>
@@ -65,6 +65,8 @@
     <string name="record_error">Ошибка записи</string>
     <string name="record_badge">Черновик · локально</string>
     <string name="record_listening">Слушаем…</string>
+    <string name="record_live_off">Живой текст выключен</string>
+    <string name="record_live_off_hint">Расшифровка появится после остановки</string>
     <string name="record_listening_hint">Говорите — текст будет собираться здесь</string>
     <string name="record_full_text">Весь текст</string>
     <string name="record_cloud_hint">Текст примерный. После сохранения расшифруем облачной моделью.</string>

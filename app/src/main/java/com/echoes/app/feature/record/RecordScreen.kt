@@ -246,6 +246,7 @@ fun RecordScreen(
     val isRecording = state is RecordingState.Recording
     val isFinished = state is RecordingState.Finished
     val canControl = isRecording || isPaused
+    val showPreview = hasText && (settings.liveText || !isRecording)
 
     LaunchedEffect(fullText, partial) {
         withFrameNanos { }
@@ -391,7 +392,7 @@ fun RecordScreen(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                if (hasText) {
+                if (showPreview) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.Top,
@@ -465,6 +466,8 @@ fun RecordScreen(
                                 stringResource(R.string.record_preparing)
                             } else if (isPaused) {
                                 stringResource(R.string.record_paused_empty)
+                            } else if (!settings.liveText && isRecording) {
+                                stringResource(R.string.record_live_off)
                             } else {
                                 stringResource(R.string.record_listening)
                             },
@@ -475,6 +478,8 @@ fun RecordScreen(
                         Text(
                             text = if (preparing) {
                                 stringResource(R.string.preparing_recording)
+                            } else if (!settings.liveText && isRecording) {
+                                stringResource(R.string.record_live_off_hint)
                             } else {
                                 stringResource(R.string.record_listening_hint)
                             },
