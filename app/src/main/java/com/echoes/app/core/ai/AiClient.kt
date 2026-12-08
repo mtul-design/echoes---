@@ -222,7 +222,9 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
         id: String,
         type: String,
     ): Boolean {
-        if (kind == AiModelKind.SPEECH && id.startsWith("aiesa/")) return false
+        if (kind == AiModelKind.SPEECH && (id.startsWith("aiesa/") || id.contains("diarize"))) {
+            return false
+        }
         if (type.isNotBlank() && !type.allowedFor(kind)) return false
         if (!isOpenAi() && !isGroq()) return true
         val lower = id.lowercase()

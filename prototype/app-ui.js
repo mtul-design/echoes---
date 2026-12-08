@@ -751,7 +751,6 @@ const AI_MODELS = {
   stt: {
     polza: [
       ['ai-sage/gigaam-v3', 'GigaAM-v3'],
-      ['ai-sage/gigaam-v3-diarize', 'GigaAM-v3 Diarize'],
       ['openai/whisper-large-v3-turbo', 'Whisper Large V3 Turbo'],
       ['openai/whisper-1', 'Whisper 1'],
       ['openai/gpt-4o-transcribe', 'GPT-4o Transcribe'],
