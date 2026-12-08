@@ -64,7 +64,12 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                         add(AiModel(id = id, name = name))
                     }
                 }
-                AiModelsResult.Success(models)
+                AiModelsResult.Success(
+                    models.sortedWith(
+                        compareBy<AiModel> { modelRank(kind, it.id) }
+                            .thenBy { it.name.lowercase() },
+                    ),
+                )
             } finally {
                 request.disconnect()
             }
@@ -218,7 +223,7 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
         type: String,
     ): Boolean {
         if (type.isNotBlank() && !type.allowedFor(kind)) return false
-        if (isPolza() || isAnthropic()) return true
+        if (!isOpenAi() && !isGroq()) return true
         val lower = id.lowercase()
         return when (kind) {
             AiModelKind.TEXT -> !lower.containsAny(
@@ -233,6 +238,29 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
 
     private fun String.containsAny(vararg parts: String): Boolean =
         parts.any { contains(it) }
+
+    private fun modelRank(kind: AiModelKind, id: String): Int {
+        val lower = id.lowercase()
+        return when (kind) {
+            AiModelKind.TEXT -> when {
+                lower.startsWith("openai/gpt-4o") -> 0
+                lower.startsWith("anthropic/claude") -> 1
+                lower.startsWith("google/gemini") -> 2
+                lower.startsWith("openai/") -> 3
+                lower.startsWith("deepseek/") -> 4
+                lower.startsWith("qwen/") -> 5
+                lower.startsWith("mistralai/") -> 6
+                else -> 10
+            }
+
+            AiModelKind.SPEECH -> when {
+                lower.startsWith("openai/whisper") -> 0
+                lower.contains("whisper") -> 1
+                lower.contains("transcribe") -> 2
+                else -> 5
+            }
+        }
+    }
 
     private fun friendlyHttpError(code: Int): String = when (code) {
         401, 403 -> "Ключ не подошёл или доступ запрещён."
@@ -346,3 +374,9 @@ internal fun AiConnection.isAnthropic(): Boolean =
 
 internal fun AiConnection.isPolza(): Boolean =
     baseUrl.contains("polza.ai", ignoreCase = true)
+
+internal fun AiConnection.isOpenAi(): Boolean =
+    baseUrl.contains("api.openai.com", ignoreCase = true)
+
+internal fun AiConnection.isGroq(): Boolean =
+    baseUrl.contains("groq.com", ignoreCase = true)
