@@ -148,7 +148,8 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
   `Finished`, `Error`. Единый источник истины для UI и сервиса.
 - `RecordingService` — foreground service с `foregroundServiceType="microphone"`,
   постоянное уведомление с паузой/стопом, `START_NOT_STICKY`.
-- `AudioRecord` 16 кГц, mono, PCM16; один поток раздаёт данные:
+- `AudioRecord` 48 кГц, mono, PCM16; WAV пишется в 48 кГц, для Vosk поток
+  усредняется до 16 кГц; один поток раздаёт данные:
   1) AAC-энкодеру (MediaCodec + MediaMuxer) в `.m4a`;
   2) потоковому ASR, если модель доступна.
 - Аудиофайл — `filesDir/recordings/<sessionId>.m4a`; черновик текста — в Room/сессии

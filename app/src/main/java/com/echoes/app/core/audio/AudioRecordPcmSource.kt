@@ -7,7 +7,7 @@ import android.media.MediaRecorder
 import kotlin.math.max
 
 class AudioRecordPcmSource(
-    private val sampleRate: Int = 16_000,
+    private val sampleRate: Int = SAMPLE_RATE,
 ) : PcmSource {
     private var record: AudioRecord? = null
 
@@ -44,5 +44,9 @@ class AudioRecordPcmSource(
     override fun release() {
         runCatching { record?.release() }
         record = null
+    }
+
+    companion object {
+        const val SAMPLE_RATE = 48_000
     }
 }

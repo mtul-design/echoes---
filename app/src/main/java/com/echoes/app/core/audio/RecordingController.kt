@@ -176,8 +176,15 @@ class RecordingController(
 
         if (connection != null && connection.apiKey.isNotBlank() && audio?.exists() == true) {
             _transcribing.value = true
+            val tempUpload = File(audio.parentFile, "${audio.nameWithoutExtension}_16k.wav")
+            val upload = if (Wav16kExporter.export(audio, tempUpload)) {
+                tempUpload
+            } else {
+                tempUpload.delete()
+                audio
+            }
             try {
-                when (val result = sttClient.transcribe(connection, audio, settings.language)) {
+                when (val result = sttClient.transcribe(connection, upload, settings.language)) {
                     is SttResult.Success -> {
                         finalText = result.text
                         val transcript = draftTranscript
@@ -209,6 +216,7 @@ class RecordingController(
                 }
             } finally {
                 _transcribing.value = false
+                tempUpload.delete()
             }
         } else {
             sessionRepository.markDraftOnly(id, "Черновик · локально")

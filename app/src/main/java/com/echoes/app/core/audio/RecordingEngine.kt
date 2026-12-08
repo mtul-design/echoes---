@@ -18,7 +18,9 @@ import kotlin.math.sqrt
 
 class RecordingEngine(
     private val sourceFactory: () -> PcmSource = { AudioRecordPcmSource() },
-    private val sinkFactory: (File) -> PcmSink = { WavPcmSink(it) },
+    private val sinkFactory: (File) -> PcmSink = {
+        WavPcmSink(it, AudioRecordPcmSource.SAMPLE_RATE)
+    },
     private val clock: () -> Long = System::currentTimeMillis,
     private val scope: CoroutineScope,
 ) {
@@ -50,6 +52,7 @@ class RecordingEngine(
     private var baseMs = 0L
     private var startedAt = 0L
     private var micGain = 1f
+    private var downsampler: PcmDownsampler? = null
 
     suspend fun start(
         audioFile: File,
@@ -68,6 +71,9 @@ class RecordingEngine(
         this.audioFile = audioFile
         this.transcriptId = transcriptId
         this.micGain = micGain.coerceIn(0.5f, 1.5f)
+        this.downsampler = PcmDownsampler(
+            (AudioRecordPcmSource.SAMPLE_RATE / TARGET_SAMPLE_RATE).coerceAtLeast(1),
+        )
 
         try {
             withContext(Dispatchers.IO) {
@@ -176,7 +182,9 @@ class RecordingEngine(
                 if (count > 0) {
                     applyGain(buffer, count)
                     sink?.write(buffer, count)
-                    transcriber?.accept(buffer.copyOf(count))
+                    val voskSamples = downsampler?.process(buffer, count)
+                        ?: buffer.copyOf(count)
+                    transcriber?.accept(voskSamples)
                     updateLevel(buffer, count)
                 } else {
                     delay(5)
@@ -240,6 +248,10 @@ class RecordingEngine(
 
     private fun currentElapsed(): Long =
         if (recording && !paused) baseMs + (clock() - startedAt) else baseMs
+
+    companion object {
+        private const val TARGET_SAMPLE_RATE = 16_000
+    }
 
     private fun cleanup() {
         recording = false

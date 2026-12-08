@@ -5,7 +5,7 @@ import java.io.RandomAccessFile
 
 /**
  * WAV PCM16 is the first MVP sink: simple and crash-safe enough for the device.
- * shortcut: uncompressed audio is ~115 MB/hour, switch to AAC once the recorder is stable.
+ * shortcut: 48 kHz uncompressed is ~5.8 MB/min; switch to AAC when storage matters.
  */
 class WavPcmSink(
     file: File,
