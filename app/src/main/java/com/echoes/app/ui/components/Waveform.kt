@@ -43,10 +43,11 @@ fun Waveform(
     val accent2 = MaterialTheme.colorScheme.secondary
 
     Canvas(modifier) {
+        val gated = ((level - 0.008f) / 0.12f).coerceIn(0f, 1f)
         val visual = if (active) {
-            (0.15f + level * 9f).coerceIn(0.15f, 1f)
+            gated * 0.95f + 0.02f
         } else {
-            0.035f
+            0.015f
         }
         val pulse = 0.88f + 0.12f * sin(seconds * 2.3f)
         val lv = visual.pow(0.65f) * pulse
@@ -130,7 +131,7 @@ private fun DrawScope.drawSpectrum(
     val height = size.height
     val scale = height / 150f
     val centerY = height / 2f
-    val level = lv.coerceAtLeast(0.2f)
+    val level = lv.coerceAtLeast(0.05f)
     val count = 58
     val pad = 26f * scale
     val gap = (width - pad * 2) / (count - 1)

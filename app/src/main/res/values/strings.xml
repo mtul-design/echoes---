@@ -58,6 +58,7 @@
     <string name="record_listening">Слушаем…</string>
     <string name="record_listening_hint">Говорите — текст будет собираться здесь</string>
     <string name="record_full_text">Весь текст</string>
+    <string name="record_cloud_hint">Текст примерный. После сохранения расшифруем облачной моделью.</string>
     <string name="record_paused_empty">Пауза</string>
     <string name="finish_title">Запись завершена</string>
     <string name="finish_duration">длительность</string>

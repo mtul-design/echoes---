@@ -61,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,6 +120,10 @@ fun RecordScreen(
     val createdAt by controller.createdAt.collectAsStateWithLifecycle()
     val transcribing by controller.transcribing.collectAsStateWithLifecycle()
     val finishSheet by controller.finishSheet.collectAsStateWithLifecycle()
+    val cloudTranscription = remember {
+        container.speechSettingsRepository.read().isConfigured
+    }
+    val previewScroll = rememberScrollState()
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
 
@@ -238,6 +243,13 @@ fun RecordScreen(
     val isFinished = state is RecordingState.Finished
     val canControl = isRecording || isPaused
 
+    LaunchedEffect(fullText, partial) {
+        withFrameNanos { }
+        if (!previewScroll.isScrollInProgress) {
+            previewScroll.animateScrollTo(previewScroll.maxValue)
+        }
+    }
+
     LaunchedEffect(isFinished) {
         if (isFinished) textExpanded = false
     }
@@ -323,6 +335,17 @@ fun RecordScreen(
                     Spacer(Modifier.width(40.dp))
                 }
             }
+            if (cloudTranscription) {
+                Text(
+                    text = stringResource(R.string.record_cloud_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                )
+            }
             if (preparing) {
                 LinearProgressIndicator(
                     modifier = Modifier
@@ -352,7 +375,7 @@ fun RecordScreen(
                         verticalArrangement = Arrangement.Top,
                     ) {
                         val preview = buildAnnotatedString {
-                            if (fullText.isNotBlank()) append(fullText.takeLast(600))
+                            if (fullText.isNotBlank()) append(fullText.takeLast(2_000))
                             if (partial.isNotBlank()) {
                                 if (fullText.isNotBlank()) append(' ')
                                 withStyle(
@@ -362,19 +385,26 @@ fun RecordScreen(
                                 }
                             }
                         }
-                        Text(
-                            text = preview,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 7,
-                            overflow = TextOverflow.Clip,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 10.dp)
+                                .heightIn(max = 200.dp)
                                 .fadeEdges()
-                                .clickable { textExpanded = true }
-                                .padding(vertical = 4.dp),
-                        )
+                                .clickable { textExpanded = true },
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(previewScroll)
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = preview,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -798,8 +828,8 @@ private fun Modifier.fadeEdges(): Modifier = this
         drawRect(
             brush = Brush.verticalGradient(
                 0f to Color.Black.copy(alpha = 0f),
-                0.06f to Color.Black,
-                0.94f to Color.Black,
+                0.10f to Color.Black,
+                0.82f to Color.Black,
                 1f to Color.Black.copy(alpha = 0f),
             ),
             blendMode = BlendMode.DstIn,
