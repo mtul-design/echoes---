@@ -1043,7 +1043,7 @@ function setView() {
       '<div class="demo-grid">' + DEMO_TOGGLES.map((t) => '<button class="pbtn ' + (S.demo[t.id] ? 'on' : '') + '" data-act="demo" data-v="' + t.id + '"><span>' + t.label + '</span><span class="tick">✓</span></button>').join('') + '</div>' +
       '<div class="row"><button class="btn" data-act="demo-draft">Незавершённая запись</button><button class="btn" data-act="demo-audio-ask">Первый вопрос про аудио</button></div>' +
     '</div>' +
-    '<div class="ver">ECHOES · 1.0.0 · десктоп · локально, кроме выбранных API</div>' +
+    '<div class="ver">ECHOES · 1.1.0 · десктоп · локально, кроме выбранных API</div>' +
   '</div></div>';
 }
 

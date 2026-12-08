@@ -955,7 +955,7 @@ function renderSettings() {
         (S.trash.length ? '<span class="val">' + S.trash.length + '</span>' : '') + '</button>' +
       '<button class="rowbtn danger" data-act="clear-history">' + svg('trash', 17) + 'Очистить историю</button>' +
     '</div>' +
-    '<div class="ver">ECHOES · 1.0.0 · локально, кроме выбранных API</div>';
+    '<div class="ver">ECHOES · 1.1.0 · локально, кроме выбранных API</div>';
   paintIcons(body);
 }
 

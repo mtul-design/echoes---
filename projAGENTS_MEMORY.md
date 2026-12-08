@@ -88,8 +88,8 @@
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
 - GigaAM-модель на устройстве: `filesDir/models/gigaam-v3/model.int8.onnx` + `tokens.txt`
 - sherpa-onnx: `app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
-- Release: https://github.com/mtul-design/echoes/releases/tag/v1.0.0
-  (asset `ECHOES-1.0.0-debug.apk`, SHA-256 `4EAD34DD…` после GigaAM-сборки; обновлять при изменениях)
+- Release: https://github.com/mtul-design/echoes/releases/tag/v1.1.0
+  (asset `ECHOES-1.1.0-debug.apk`, SHA-256 `6DB35B15…`; обновлять при изменениях)
 - Room schema: `app/schemas/com.echoes.app.core.data.db.EchoesDatabase/1.json`
 - Third-party: `docs/third-party.md`
 
