@@ -97,6 +97,7 @@ import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.ShimmerBricks
 import com.echoes.app.ui.components.Waveform
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
@@ -430,6 +431,15 @@ fun RecordScreen(
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
+                                if (isRecording && settings.liveText) {
+                                    ShimmerBricks(
+                                        modifier = Modifier
+                                            .padding(top = 12.dp)
+                                            .width(140.dp),
+                                        lines = listOf(1f),
+                                        brickHeight = 12.dp,
+                                    )
+                                }
                             }
                         }
                         Row(
@@ -491,6 +501,13 @@ fun RecordScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
+                        if (isRecording && !isPaused && settings.liveText) {
+                            Spacer(Modifier.height(22.dp))
+                            ShimmerBricks(
+                                modifier = Modifier.width(240.dp),
+                                lines = listOf(1f, 0.78f, 0.46f),
+                            )
+                        }
                     }
                 }
             }
@@ -794,6 +811,14 @@ private fun FinishSheet(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
+                    if (transcribing) {
+                        ShimmerBricks(
+                            modifier = Modifier.padding(top = 12.dp),
+                            lines = listOf(0.94f, 0.58f),
+                            brickHeight = 10.dp,
+                            spacing = 8.dp,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))

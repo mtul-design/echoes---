@@ -17,8 +17,9 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * GigaAM is an offline model trained on ~30 s windows. We decode 25-30 s chunks
- * in the background and emit them as final segments, so text appears during recording.
+ * GigaAM is a non-streaming model: it decodes whole chunks. Live preview uses
+ * short 6-10 s chunks for low latency; the final text is re-decoded in 30 s
+ * chunks after the recording stops.
  */
 class GigaAmStreamingTranscriber(
     private val modelDir: File,
@@ -178,8 +179,8 @@ class GigaAmStreamingTranscriber(
 
     companion object {
         private const val SAMPLE_RATE = 16_000
-        private const val MIN_SECONDS = 12
-        private const val MAX_SECONDS = 18
+        private const val MIN_SECONDS = 4
+        private const val MAX_SECONDS = 6
         private const val MIN_SAMPLES = MIN_SECONDS * SAMPLE_RATE
         private const val MAX_SAMPLES = MAX_SECONDS * SAMPLE_RATE
     }
