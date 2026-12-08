@@ -9,6 +9,7 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -37,11 +40,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -68,8 +73,12 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -116,6 +125,7 @@ fun RecordScreen(
     var permissionDenied by rememberSaveable { mutableStateOf(false) }
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var deleteConfirm by rememberSaveable { mutableStateOf(false) }
+    var textExpanded by rememberSaveable { mutableStateOf(false) }
     var cloudError by remember { mutableStateOf<String?>(null) }
 
     val permissions = remember {
@@ -222,6 +232,10 @@ fun RecordScreen(
     val isRecording = state is RecordingState.Recording
     val isFinished = state is RecordingState.Finished
     val canControl = isRecording || isPaused
+
+    LaunchedEffect(isFinished) {
+        if (isFinished) textExpanded = false
+    }
     val statusText = when {
         preparing -> stringResource(R.string.record_preparing)
         isPaused -> stringResource(R.string.record_paused)
@@ -229,12 +243,7 @@ fun RecordScreen(
         isFinished -> stringResource(R.string.record_finished)
         else -> stringResource(R.string.record_status)
     }
-    val scrollState = rememberScrollState()
     val latestError = error ?: (state as? RecordingState.Error)?.message
-
-    LaunchedEffect(fullText, partial) {
-        if (scrollState.maxValue > 0) scrollState.animateScrollTo(scrollState.maxValue)
-    }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -330,30 +339,57 @@ fun RecordScreen(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .fadeEdges(),
+                    .fillMaxWidth(),
             ) {
                 if (hasText) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(scrollState),
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Bottom,
                     ) {
-                        if (fullText.isNotBlank()) {
+                        val preview = buildAnnotatedString {
+                            if (fullText.isNotBlank()) append(fullText.takeLast(600))
+                            if (partial.isNotBlank()) {
+                                if (fullText.isNotBlank()) append(' ')
+                                withStyle(
+                                    SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                ) {
+                                    append(partial)
+                                }
+                            }
+                        }
+                        Text(
+                            text = preview,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 7,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fadeEdges()
+                                .clickable { textExpanded = true }
+                                .padding(vertical = 4.dp),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { textExpanded = true }
+                                .padding(top = 6.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = fullText,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
+                                text = stringResource(R.string.record_full_text),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInFull,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp),
                             )
                         }
-                        if (partial.isNotBlank()) {
-                            Text(
-                                text = partial,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.height(20.dp))
                     }
                 } else {
                     Column(
@@ -428,6 +464,67 @@ fun RecordScreen(
                     enabled = canControl,
                     leadingIcon = Icons.Rounded.Stop,
                 )
+            }
+        }
+    }
+
+    if (textExpanded) {
+        val fullScrollState = rememberScrollState()
+        LaunchedEffect(fullText, partial) {
+            val atBottom = fullScrollState.value >= fullScrollState.maxValue - 8
+            if (atBottom && fullScrollState.maxValue > 0) {
+                fullScrollState.animateScrollTo(fullScrollState.maxValue)
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { textExpanded = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.detail_transcript),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { textExpanded = false }) {
+                        Text(stringResource(R.string.minimize))
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(fullScrollState),
+                ) {
+                    SelectionContainer {
+                        Column {
+                            if (fullText.isNotBlank()) {
+                                Text(
+                                    text = fullText,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            if (partial.isNotBlank()) {
+                                Text(
+                                    text = partial,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.height(24.dp))
+                        }
+                    }
+                }
             }
         }
     }
