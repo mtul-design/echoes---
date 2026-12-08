@@ -216,6 +216,10 @@ class RecordingController(
 
         val title = if (settings.autoTitle) autoTitle(finalText) else null
         if (!title.isNullOrBlank()) sessionRepository.rename(id, title)
+        if (!settings.saveAudio && audio != null) {
+            sessionRepository.clearAudio(id)
+            runCatching { audio.delete() }
+        }
         engine.discard()
         reset()
         return cloudError

@@ -136,6 +136,8 @@ class SessionRepository(
 
     suspend fun restore(id: String) = dao.restore(id)
 
+    suspend fun clearAudio(id: String) = dao.clearAudio(id)
+
     suspend fun purge(id: String) {
         val session = dao.getSession(id)
         dao.hardDelete(id)

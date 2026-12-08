@@ -150,6 +150,15 @@ class SessionRepositoryTest {
         assertNull(repository.observeSession("s1").first())
     }
 
+    @Test
+    fun clearAudio_removesAudioPath() = runTest {
+        repository.createDraft(session(), transcript(), segments("t1"))
+
+        repository.clearAudio("s1")
+
+        assertNull(repository.observeSession("s1").first()!!.audioPath)
+    }
+
     private fun session(
         id: String = "s1",
         title: String = "Встреча по проекту",

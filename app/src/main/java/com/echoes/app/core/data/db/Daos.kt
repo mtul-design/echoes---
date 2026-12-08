@@ -85,6 +85,9 @@ interface SessionDao {
     @Query("UPDATE recording_sessions SET deletedAt = NULL WHERE id = :id")
     suspend fun restore(id: String)
 
+    @Query("UPDATE recording_sessions SET audioPath = NULL WHERE id = :id")
+    suspend fun clearAudio(id: String)
+
     @Query("SELECT * FROM recording_sessions WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun expiredSessions(before: Long): List<SessionEntity>
 

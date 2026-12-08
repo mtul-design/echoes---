@@ -311,7 +311,7 @@ fun SettingsScreen(
 
                 item {
                     Text(
-                        text = stringResource(R.string.version),
+                        text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center,
