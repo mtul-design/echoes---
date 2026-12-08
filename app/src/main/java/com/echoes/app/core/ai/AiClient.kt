@@ -255,9 +255,11 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
             }
 
             AiModelKind.SPEECH -> when {
-                lower.startsWith("openai/whisper") -> 0
-                lower.contains("whisper") -> 1
-                lower.contains("transcribe") -> 2
+                lower.startsWith("ai-sage/gigaam") -> 0
+                lower.startsWith("openai/whisper-large-v3") -> 1
+                lower.startsWith("openai/whisper") -> 2
+                lower.contains("whisper") -> 3
+                lower.contains("transcribe") -> 4
                 else -> 5
             }
         }

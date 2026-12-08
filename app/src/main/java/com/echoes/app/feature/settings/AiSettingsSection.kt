@@ -654,7 +654,7 @@ private data class ProviderPreset(
 )
 
 private fun defaultSpeechModel(baseUrl: String): String = when {
-    baseUrl.contains("polza.ai", ignoreCase = true) -> "openai/whisper-large-v3-turbo"
+    baseUrl.contains("polza.ai", ignoreCase = true) -> "ai-sage/gigaam-v3"
     baseUrl.contains("groq.com", ignoreCase = true) -> "whisper-large-v3-turbo"
     else -> "whisper-1"
 }
@@ -674,6 +674,12 @@ private val TEXT_PRESETS = listOf(
 )
 
 private val SPEECH_PRESETS = listOf(
+    ProviderPreset(
+        "GigaAM (RU)",
+        "GigaAM",
+        "https://polza.ai/api/v1",
+        "ai-sage/gigaam-v3",
+    ),
     ProviderPreset(
         "Polza AI",
         "Polza AI",

@@ -730,6 +730,7 @@ const AI_PRESETS = {
     { label: 'Anthropic', name: 'Anthropic', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5-20250929' }
   ],
   stt: [
+    { label: 'GigaAM (RU)', name: 'GigaAM', base: 'https://polza.ai/api/v1', model: 'ai-sage/gigaam-v3' },
     { label: 'Polza AI', name: 'Polza AI', base: 'https://polza.ai/api/v1', model: 'openai/whisper-large-v3-turbo' },
     { label: 'OpenAI', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'whisper-1' },
     { label: 'Groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' }
@@ -749,6 +750,8 @@ const AI_MODELS = {
   },
   stt: {
     polza: [
+      ['ai-sage/gigaam-v3', 'GigaAM-v3'],
+      ['ai-sage/gigaam-v3-diarize', 'GigaAM-v3 Diarize'],
       ['openai/whisper-large-v3-turbo', 'Whisper Large V3 Turbo'],
       ['openai/whisper-1', 'Whisper 1'],
       ['openai/gpt-4o-transcribe', 'GPT-4o Transcribe'],

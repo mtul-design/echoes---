@@ -197,7 +197,7 @@ function vizTick(ts) {
   const active = rec.running && !rec.paused && !S.demo.offline && !S.demo.asrError;
 
   if (active) {
-    if (Math.random() < 0.05) VIZ.target = 0.45 + Math.random() * 0.55;
+    if (!VIZ.external && Math.random() < 0.05) VIZ.target = 0.45 + Math.random() * 0.55;
     VIZ.level += (VIZ.target - VIZ.level) * 0.08;
   } else {
     VIZ.target = 0.05;

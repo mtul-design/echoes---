@@ -35,7 +35,8 @@ const ICON = {
   plus:   '<path d="M12 5v14M5 12h14"/>',
   alert:  '<path d="M12 4.4 20.8 19H3.2L12 4.4Z"/><path d="M12 9.6v4.1"/><circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/>',
   doc:    '<path d="M6 3.6h7.4L19 9.2v11.2H6V3.6Z"/><path d="M13.2 3.8v5.6H19"/><path d="M9 13h6M9 16.4h4"/>',
-  globe:  '<circle cx="12" cy="12" r="8.4"/><path d="M3.8 12h16.4"/><path d="M12 3.6c2.5 2.4 3.9 5.2 3.9 8.4s-1.4 6-3.9 8.4c-2.5-2.4-3.9-5.2-3.9-8.4s1.4-6 3.9-8.4Z"/>'
+  globe:  '<circle cx="12" cy="12" r="8.4"/><path d="M3.8 12h16.4"/><path d="M12 3.6c2.5 2.4 3.9 5.2 3.9 8.4s-1.4 6-3.9 8.4c-2.5-2.4-3.9-5.2-3.9-8.4s1.4-6 3.9-8.4Z"/>',
+  cloud:  '<path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/>'
 };
 const FILLED = new Set(['play','stop','pause']);
 

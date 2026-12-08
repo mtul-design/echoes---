@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" data-palette="lavender">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECHOES — десктоп</title>
+<script>
+  try {
+    var s = JSON.parse(localStorage.getItem('echoes.desktop.settings') || '{}');
+    var t = s.theme || 'system';
+    document.documentElement.dataset.theme = t === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
+    document.documentElement.dataset.palette = s.palette || 'lavender';
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="desktop.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="mark" data-ic="echo"></span>ECHOES</div>
+    <button class="newbtn" id="newBtn"><span data-ic="plus"></span>Новая запись</button>
+    <div class="search-row">
+      <div class="search"><span data-ic="search" data-size="15"></span><input id="q" type="search" placeholder="Поиск по названию и тексту" autocomplete="off"></div>
+      <button class="iconbtn" id="sortBtn" data-act="toggle-sort" aria-label="Сортировка" title="Сортировка"><span data-ic="sort"></span></button>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="foot">
+      <button id="trashBtn"><span data-ic="trash"></span>Корзина<span class="cnt" id="trashCnt" style="display:none">0</span></button>
+      <button id="setBtn"><span data-ic="sliders"></span>Настройки</button>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div class="ov" id="ov"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+<script src="data.js"></script>
+<script src="viz.js"></script>
+<script src="desktop.js"></script>
+</body>
+</html>

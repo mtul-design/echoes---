@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ru" data-theme="dark" data-palette="lavender">
+<head>
+<meta charset="utf-8">
+<title>ECHOES — десктоп</title>
+<meta name="claude:search" content="Десктопный прототип ECHOES: приложение для записи звука и расшифровки речи в текст. Слева история записей и настройки, как в чате с ИИ, справа рабочая область с визуализатором и живой расшифровкой. Источник звука переключается между микрофоном и звуком из динамиков. Есть темы и палитры.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+<style>
+:root{--ac:#a78bfa;--ac2:#7c5cf0;--bg:#14121b;--side:#1b1826;--card:#221e30;--line:#2f2a42;--tx:#ece9f6;--mut:#9690ad;--red:#f0627a;--r:12px;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme=light]{--bg:#f7f5fc;--side:#eeeaf8;--card:#fff;--line:#ddd6ee;--tx:#1d1930;--mut:#6c6684;--ac:#6d4ee0;--ac2:#5a3bd0;color-scheme:light}
+:root[data-palette=ocean]{--ac:#38bdf8;--ac2:#0e8fd0}:root[data-theme=light][data-palette=ocean]{--ac:#0b78b8;--ac2:#08629a}
+:root[data-palette=forest]{--ac:#4ade80;--ac2:#22a85a}:root[data-theme=light][data-palette=forest]{--ac:#1a8a4a;--ac2:#127038}
+:root[data-palette=ember]{--ac:#fb923c;--ac2:#e0711a}:root[data-theme=light][data-palette=ember]{--ac:#c25a0a;--ac2:#a34a06}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:14px/1.5 Onest,system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,[contenteditable]:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{display:grid;grid-template-columns:288px 1fr;height:100%}
+.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 10px;font-weight:600;font-size:16px;letter-spacing:.04em}
+.brand i{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,var(--bg) 28%,transparent 30%),conic-gradient(var(--ac),var(--ac2),var(--ac));display:block}
+.newbtn{margin:6px 14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);display:flex;gap:8px;align-items:center;background:var(--card);font-weight:500}
+.newbtn:hover{border-color:var(--ac)}
+.search{margin:6px 14px 4px;position:relative}
+.search svg{position:absolute;left:10px;top:9px;color:var(--mut);width:16px}
+.search input{width:100%;padding:8px 10px 8px 34px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--tx);font:inherit}
+.list{flex:1;overflow:auto;padding:6px 8px}
+.grp{padding:12px 10px 4px;color:var(--mut);font-size:12px}
+.item{width:100%;text-align:left;padding:8px 10px;border-radius:10px;display:flex;flex-direction:column}
+.item:hover,.item.on{background:var(--card)}
+.item b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item span{color:var(--mut);font-size:12px}
+.item.live b{color:var(--red)}
+.empty{padding:20px 12px;color:var(--mut)}
+.foot{border-top:1px solid var(--line);padding:8px}
+.foot button{width:100%;display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;color:var(--mut)}
+.foot button:hover{background:var(--card);color:var(--tx)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.banner{margin:12px auto 0;max-width:720px;width:calc(100% - 48px);padding:9px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.banner .sp{flex:1}.banner button{color:var(--ac);font-weight:500}
+.pane{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:28px 24px}
+.col{width:100%;max-width:720px;display:flex;flex-direction:column;flex:1}
+h1{font-size:26px;font-weight:600;margin:0 0 6px}
+.sub{color:var(--mut);margin:0 0 18px}
+.seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{padding:7px 14px;border-radius:9px;display:flex;gap:7px;align-items:center;color:var(--mut)}
+.seg button.on{background:var(--ac2);color:#fff}
+.hero{display:flex;flex-direction:column;align-items:center;gap:20px;margin:6vh 0 24px;text-align:center}
+.mic{width:112px;height:112px;border-radius:50%;background:linear-gradient(145deg,var(--ac),var(--ac2));color:#fff;display:grid;place-items:center;box-shadow:0 0 0 10px color-mix(in srgb,var(--ac) 16%,transparent),0 0 0 22px color-mix(in srgb,var(--ac) 7%,transparent)}
+.mic svg{width:40px;height:40px}.mic:hover{filter:brightness(1.1)}
+.note{color:var(--mut);max-width:440px;font-size:13px}
+.rtop{display:flex;align-items:center;gap:14px}
+.time{font-size:38px;font-weight:500;font-variant-numeric:tabular-nums}
+.st{display:flex;gap:8px;align-items:center;color:var(--mut)}
+.st i{width:9px;height:9px;border-radius:50%;background:var(--red);animation:bl 1.2s infinite}
+.paused .st i{animation:none;background:var(--mut)}
+@keyframes bl{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.st i{animation:none}}
+.badge{margin-left:auto;font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:20px;padding:3px 10px;display:flex;gap:6px;align-items:center}
+canvas{width:100%;height:120px;margin:14px 0;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
+.hint{font-size:12px;color:var(--mut);margin-bottom:8px}
+.tr{flex:1;min-height:160px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;overflow:auto;font-size:15px;line-height:1.7}
+.tr .int{color:var(--mut)}.tr .ph{color:var(--mut)}
+.dock{display:flex;gap:10px;justify-content:center;padding-top:16px}
+.btn{padding:10px 20px;border-radius:999px;display:flex;gap:8px;align-items:center;font-weight:500;border:1px solid var(--line);background:var(--card)}
+.btn.pri{background:var(--ac2);border-color:var(--ac2);color:#fff}
+.btn.dng{color:var(--red)}
+.btn:hover{border-color:var(--ac)}
+.title{font-size:24px;font-weight:600;background:none;border:0;color:var(--tx);width:100%;padding:4px 0;font-family:inherit}
+.meta{color:var(--mut);margin:0 0 18px}
+.txt{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;font-size:15px;line-height:1.75;white-space:pre-wrap}
+.row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.trow{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);margin-bottom:8px}
+.trow div{flex:1;min-width:0}.trow span{color:var(--mut);font-size:12px;display:block}
+.ov{position:fixed;inset:0;background:#0009;display:none;place-items:center;z-index:5}
+.ov.on{display:grid}
+.modal{width:min(520px,calc(100% - 32px));max-height:86vh;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:22px}
+.modal h2{margin:0 0 14px;font-size:18px;display:flex}.modal h2 button{margin-left:auto;color:var(--mut)}
+.set{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.set div{flex:1}.set b{font-weight:500;display:block}.set span{color:var(--mut);font-size:12px}
+.sw{display:flex;gap:8px}.sw button{width:26px;height:26px;border-radius:50%;border:2px solid transparent}
+.sw button.on{border-color:var(--tx)}
+.tg{width:42px;height:24px;border-radius:12px;background:var(--line);position:relative}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .15s}
+.tg.on{background:var(--ac2)}.tg.on::after{left:21px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);padding:10px 18px;border-radius:999px;display:none;z-index:9}
+.toast.on{display:block}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><i></i>ECHOES</div>
+    <button class="newbtn" id="newBtn"></button>
+    <div class="search"><span id="icS"></span><input id="q" type="search" placeholder="Поиск по названию и тексту" autocomplete="off"></div>
+    <div class="list" id="list"></div>
+    <div class="foot"><button id="trashBtn"></button><button id="setBtn"></button></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div class="ov" id="ov"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const I={mic:'<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>',spk:'<path d="M4 9v6h4l5 4V5L8 9H4zM17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/>',plus:'<path d="M12 5v14M5 12h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',pause:'<path d="M8 5v14M16 5v14"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/>',copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',dl:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',play:'<path d="M7 5l12 7-12 7z"/>',alert:'<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>',wifi:'<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.500 16a5 5 0 0 1 7 0M3 3l18 18"/>',cloud:'<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.500 4.500 0 0 1-.5 9z"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24">${I[n]}</svg>`;
+const $=s=>document.querySelector(s);
+const st={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DAY=864e5,now=Date.now();
+const demo=()=>[
+ {id:'d1',title:'Лекция по океанологии: течения',date:now-3600e3,dur:1520,src:'mic',text:'Сегодня разберём поверхностные течения. Основной движущей силой выступает ветер, но существенный вклад вносят и градиенты плотности. Отдельно отметим эффект Кориолиса: он отклоняет течения вправо в северном полушарии.'},
+ {id:'d2',title:'Созвон по Quest: дизайн-ревью',date:now-DAY-7200e3,dur:2310,src:'out',text:'Договорились упростить онбординг до трёх экранов. Михаил подготовит новый макет главного экрана, к пятнице нужен прототип записи с паузой.'},
+ {id:'d3',title:'Идея для диплома',date:now-5*DAY,dur:214,src:'mic',text:'Проверить, как сезонность стока влияет на качество модели. Попробовать добавить лаговые признаки по осадкам за 7 и 14 дней.'}];
+let S=Object.assign({theme:'system',palette:'lavender',source:'mic',lang:'ru-RU',hint:true},st.get('echoes.desktop.settings',{}));
+let R=st.get('echoes.desktop.records',null)||demo(), T=st.get('echoes.desktop.trash',[]);
+T=T.filter(t=>now-t.del<14*DAY);
+let V={k:'rec',id:null}, Q='', rec=null, draft=st.get('echoes.desktop.draft',null), online=navigator.onLine;
+const save=()=>{st.set('echoes.desktop.records',R);st.set('echoes.desktop.trash',T);st.set('echoes.desktop.settings',S)};
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const srcName=s=>s==='mic'?'Микрофон':'Звук из динамиков';
+function theme(){const d=document.documentElement;d.dataset.theme=S.theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):S.theme;d.dataset.palette=S.palette}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',theme);
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2800)}
+function when(d){const a=new Date(d),b=new Date(),p=new Date(b.getFullYear(),b.getMonth(),b.getDate()).getTime();return d>=p?'Сегодня':d>=p-DAY?'Вчера':'Ранее'}
+function dstr(d){return new Date(d).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}
+
+/* sidebar */
+function side(){
+ $('#newBtn').innerHTML=ic('plus')+'Новая запись';$('#icS').innerHTML=ic('search');
+ $('#trashBtn').innerHTML=ic('trash')+`Корзина${T.length?' ('+T.length+')':''}`;$('#setBtn').innerHTML=ic('gear')+'Настройки';
+ const q=Q.trim().toLowerCase();
+ const items=R.filter(r=>!q||(r.title+' '+r.text).toLowerCase().includes(q)).sort((a,b)=>b.date-a.date);
+ let h='',last='';
+ if(rec)h+=`<div class="grp">Сейчас</div><button class="item live ${V.k==='rec'?'on':''}" data-go="rec"><b>Идёт запись</b><span id="liveT">${fmt(rec.t)}</span></button>`;
+ items.forEach(r=>{const g=when(r.date);if(g!==last){h+=`<div class="grp">${g}</div>`;last=g}
+  h+=`<button class="item ${V.k==='det'&&V.id===r.id?'on':''}" data-id="${r.id}"><b>${esc(r.title)}</b><span>${fmt(r.dur)} · ${srcName(r.src)}</span></button>`});
+ if(!items.length)h+=`<div class="empty">${q?'Ничего не найдено':'Записей пока нет. Нажмите «Новая запись».'}</div>`;
+ $('#list').innerHTML=h;
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function banners(){let h='';
+ if(!online)h+=`<div class="banner">${ic('wifi')}<span>Нет подключения — текст сохранится на устройстве</span></div>`;
+ if(draft&&!rec)h+=`<div class="banner">${ic('alert')}<span>Есть незавершённая запись (${fmt(draft.t)})</span><span class="sp"></span><button data-a="restore">Восстановить</button><button data-a="discard">Отменить</button></div>`;
+ return h}
+function srcSeg(){return `<div class="seg" role="group" aria-label="Источник звука"><button data-src="mic" class="${S.source==='mic'?'on':''}">${ic('mic')}Микрофон</button><button data-src="out" class="${S.source==='out'?'on':''}">${ic('spk')}Звук из динамиков</button></div>`}
+
+/* main */
+function main(){
+ const m=$('#main');let h=banners();
+ if(V.k==='rec'&&rec)h+=recView();
+ else if(V.k==='rec')h+=`<div class="pane"><div class="col"><div class="hero"><div><h1>Что запишем?</h1><p class="sub">${S.source==='mic'?'Говорите — расшифровка появится сразу.':'Включите видео, лекцию или звонок — ECHOES запишет то, что звучит из динамиков.'}</p></div>${srcSeg()}<button class="mic" data-a="start" aria-label="Начать запись">${ic('mic')}</button><p class="note">${S.source==='mic'?'Запись идёт с микрофона.':'Браузер попросит выбрать вкладку или экран. Отметьте «Поделиться звуком» — иначе звука не будет.'}</p></div></div></div>`;
+ else if(V.k==='det'){const r=R.find(x=>x.id===V.id);if(!r){V={k:'rec'};return main()}
+  h+=`<div class="pane"><div class="col"><input class="title" id="ttl" value="${esc(r.title)}" aria-label="Название"><p class="meta">${dstr(r.date)} · ${fmt(r.dur)} · ${srcName(r.src)}</p><div class="txt">${esc(r.text)||'Текст не распознан'}</div><div class="row"><button class="btn" data-a="copy">${ic('copy')}Копировать</button><button class="btn" data-a="dl">${ic('dl')}Скачать .txt</button><button class="btn dng" data-a="del">${ic('trash')}Удалить</button></div></div></div>`}
+ else if(V.k==='trash'){h+=`<div class="pane"><div class="col"><h1>Корзина</h1><p class="sub">Удалённые записи хранятся 14 дней.</p>`+
+  (T.length?T.map(t=>`<div class="trow"><div><b>${esc(t.title)}</b><span>Удалится через ${Math.max(1,Math.ceil(14-(now-t.del)/DAY))} дн.</span></div><button class="btn" data-rs="${t.id}">Восстановить</button><button class="btn dng" data-rm="${t.id}" aria-label="Удалить навсегда">${ic('x')}</button></div>`).join(''):'<div class="empty">Корзина пуста</div>')+'</div></div>'}
+ m.innerHTML=h;
+ if(V.k==='rec'&&rec){cv=$('#cv');trUpdate()}
+}
+function recView(){return `<div class="pane ${rec.p?'paused':''}" id="rp"><div class="col"><div class="rtop"><div><div class="time" id="tm">${fmt(rec.t)}</div><div class="st"><i></i><span id="stt">${rec.p?'Пауза':'Запись'}</span></div></div><div class="badge">${ic(rec.src==='mic'?'mic':'spk')}${srcName(rec.src)}${rec.sim?' · демо':''}</div></div><canvas id="cv" width="1400" height="240" aria-hidden="true"></canvas>${S.hint?`<div class="hint">${ic('cloud').replace('<svg','<svg style="width:13px;height:13px;vertical-align:-2px"')} Текст примерный. После сохранения расшифруем облачной моделью.</div>`:''}<div class="tr" id="tr"></div><div class="dock"><button class="btn" data-a="pause">${ic(rec.p?'play':'pause')}${rec.p?'Продолжить':'Пауза'}</button><button class="btn pri" data-a="stop">${ic('stop')}Завершить</button></div></div></div>`}
+function trUpdate(){const e=$('#tr');if(!e||!rec)return;
+ e.innerHTML=rec.text||rec.int?`${esc(rec.text)}<span class="int"> ${esc(rec.int||'')}</span>`:'<span class="ph">Слушаем… Текст будет собираться здесь.</span>';e.scrollTop=e.scrollHeight}
+
+/* recording */
+const PH=['Сегодня разберём, как устроена система записи.','Главное — чтобы текст появлялся сразу, пока вы говорите.','Звук можно брать не только с микрофона, но и из динамиков.','После сохранения запись попадёт в историю слева.','Название подставится автоматически по первым словам.'];
+let cv=null,raf=0,phI=0;
+async function start(){
+ const src=S.source;let stream=null,sim=false;
+ try{
+  stream=src==='mic'?await navigator.mediaDevices.getUserMedia({audio:true}):await navigator.mediaDevices.getDisplayMedia({audio:true,video:true});
+  if(!stream.getAudioTracks().length){stream.getTracks().forEach(t=>t.stop());stream=null;sim=true;toast('Звук не передаётся — включите «Поделиться звуком». Запущен демо-режим')}
+ }catch(e){sim=true;toast('Нет доступа к аудио — запущен демо-режим')}
+ rec={t:0,p:false,text:'',int:'',src,sim,stream,an:null,ctx:null,sr:null};
+ if(draft){draft=null;st.set('echoes.desktop.draft',null)}
+ if(stream){try{rec.ctx=new AudioContext();rec.an=rec.ctx.createAnalyser();rec.an.fftSize=128;rec.ctx.createMediaStreamSource(stream).connect(rec.an);stream.getTracks().forEach(t=>t.onended=()=>rec&&!rec.ended&&stop())}catch(e){rec.sim=true}}
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(stream&&src==='mic'&&SR){try{const s=new SR();s.lang=S.lang;s.continuous=true;s.interimResults=true;
+  s.onresult=ev=>{if(!rec||rec.p)return;let f='',i='';for(let k=ev.resultIndex;k<ev.results.length;k++){const r=ev.results[k];(r.isFinal?f+=r[0].transcript+' ':i+=r[0].transcript)}rec.text+=f;rec.int=i;trUpdate()};
+  s.onend=()=>{if(rec&&!rec.ended&&!rec.p)try{s.start()}catch(e){}};s.start();rec.sr=s;rec.real=true}catch(e){}}
+ rec.timer=setInterval(()=>{if(rec.p)return;rec.t++;
+  if(!rec.real&&rec.t%3===0){rec.text+=(rec.text?' ':'')+PH[phI++%PH.length];trUpdate()}
+  if(rec.t%5===0)st.set('echoes.desktop.draft',{t:rec.t,text:rec.text,src:rec.src});
+  const a=$('#tm');if(a)a.textContent=fmt(rec.t);const b=$('#liveT');if(b)b.textContent=fmt(rec.t)},1000);
+ V={k:'rec'};render();loop();
+}
+function loop(){cancelAnimationFrame(raf);
+ const draw=()=>{if(!rec)return;const c=$('#cv');if(c){const x=c.getContext('2d'),w=c.width,h=c.height,n=64,bw=w/n;x.clearRect(0,0,w,h);
+  let d=null;if(rec.an&&!rec.p){d=new Uint8Array(rec.an.frequencyBinCount);rec.an.getByteFrequencyData(d)}
+  const ac=getComputedStyle(document.documentElement).getPropertyValue('--ac');x.fillStyle=ac;
+  for(let i=0;i<n;i++){let v=rec.p?.04:d?Math.min(1,d[Math.floor(i*d.length/n/1.6)]/255*1.3):(.15+.55*Math.abs(Math.sin(Date.now()/380+i*.35))*Math.abs(Math.sin(Date.now()/900+i*.12)));
+   const bh=Math.max(4,v*h*.85);x.globalAlpha=.4+v*.6;x.beginPath();x.roundRect(i*bw+bw*.2,(h-bh)/2,bw*.6,bh,bw*.3);x.fill()}x.globalAlpha=1}
+  raf=requestAnimationFrame(draw)};draw()}
+function pause(){rec.p=!rec.p;if(rec.sr){try{rec.p?rec.sr.stop():rec.sr.start()}catch(e){}}main()}
+function stop(){if(!rec)return;rec.ended=true;clearInterval(rec.timer);cancelAnimationFrame(raf);try{rec.sr&&rec.sr.stop()}catch(e){}
+ rec.stream&&rec.stream.getTracks().forEach(t=>t.stop());try{rec.ctx&&rec.ctx.close()}catch(e){}
+ const text=(rec.text+' '+(rec.int||'')).trim(),r={id:'r'+Date.now(),title:text?text.split(/\s+/).slice(0,5).join(' ').replace(/[.,!?]$/,''):'Запись без текста',date:Date.now(),dur:rec.t,src:rec.src,text};
+ rec=null;draft=null;st.set('echoes.desktop.draft',null);
+ R.unshift(r);save();V={k:'det',id:r.id};render();toast('Запись сохранена')}
+function render(){side();main()}
+
+/* settings */
+function settings(){
+ const seg=(k,o)=>`<div class="seg">${o.map(([v,l])=>`<button data-set="${k}" data-v="${v}" class="${S[k]===v?'on':''}">${l}</button>`).join('')}</div>`;
+ $('#modal').innerHTML=`<h2>Настройки<button data-a="close" aria-label="Закрыть">${ic('x')}</button></h2>
+ <div class="set"><div><b>Источник звука</b><span>Микрофон или всё, что играет из динамиков (видео, лекции, созвоны)</span></div></div>
+ <div style="padding-bottom:12px">${seg('source',[['mic','Микрофон'],['out','Звук из динамиков']])}</div>
+ <div class="set"><div><b>Тема</b></div>${seg('theme',[['system','Система'],['dark','Тёмная'],['light','Светлая']])}</div>
+ <div class="set"><div><b>Палитра</b></div><div class="sw">${[['lavender','#a78bfa'],['ocean','#38bdf8'],['forest','#4ade80'],['ember','#fb923c']].map(([v,c])=>`<button data-set="palette" data-v="${v}" class="${S.palette===v?'on':''}" style="background:${c}" aria-label="${v}"></button>`).join('')}</div></div>
+ <div class="set"><div><b>Язык речи</b><span>Для расшифровки с микрофона</span></div>${seg('lang',[['ru-RU','Русский'],['en-US','English']])}</div>
+ <div class="set"><div><b>Подсказка про облачную расшифровку</b></div><button class="tg ${S.hint?'on':''}" data-tg="hint" role="switch" aria-checked="${S.hint}" aria-label="Подсказка"></button></div>
+ <div class="set"><div><b>Данные</b><span>Хранятся локально в браузере</span></div><button class="btn" data-a="seed">Вернуть демо</button><button class="btn dng" data-a="reset">Сбросить всё</button></div>`;
+ $('#ov').classList.add('on')}
+
+/* events */
+document.addEventListener('click',e=>{
+ const t=e.target.closest('button,[data-id]');if(!t){if(e.target.id==='ov')$('#ov').classList.remove('on');return}
+ const d=t.dataset,a=d.a;
+ if(t.id==='newBtn'){V={k:'rec'};render();return}
+ if(t.id==='trashBtn'){V={k:'trash'};render();return}
+ if(t.id==='setBtn'){settings();return}
+ if(d.go){V={k:'rec'};render();return}
+ if(d.id){V={k:'det',id:d.id};render();return}
+ if(d.src){S.source=d.src;save();render();return}
+ if(d.set){S[d.set]=d.v;save();theme();settings();render();return}
+ if(d.tg){S[d.tg]=!S[d.tg];save();settings();render();return}
+ if(d.rs){const i=T.findIndex(x=>x.id===d.rs),r=T.splice(i,1)[0];delete r.del;R.push(r);save();render();return}
+ if(d.rm){T=T.filter(x=>x.id!==d.rm);save();render();return}
+ if(!a)return;
+ const cur=R.find(x=>x.id===V.id);
+ ({start,stop,pause,
+  close(){$('#ov').classList.remove('on')},
+  restore(){rec=null;const r={id:'r'+Date.now(),title:draft.text?draft.text.split(/\s+/).slice(0,5).join(' '):'Восстановленная запись',date:Date.now(),dur:draft.t,src:draft.src,text:draft.text};R.unshift(r);draft=null;st.set('echoes.desktop.draft',null);save();V={k:'det',id:r.id};render();toast('Запись восстановлена')},
+  discard(){draft=null;st.set('echoes.desktop.draft',null);render()},
+  copy(){navigator.clipboard&&navigator.clipboard.writeText(cur.text).then(()=>toast('Текст скопирован'),()=>toast('Не удалось скопировать'))},
+  dl(){const b=new Blob([cur.title+'\n\n'+cur.text],{type:'text/plain'}),u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download=cur.title+'.txt';l.click();URL.revokeObjectURL(u)},
+  del(){R=R.filter(x=>x!==cur);T.unshift(Object.assign({},cur,{del:Date.now()}));save();V={k:'rec'};render();toast('Запись в корзине')},
+  seed(){R=demo();save();render();toast('Демо-записи возвращены')},
+  reset(){if(rec)stop();R=demo();T=[];S={theme:'system',palette:'lavender',source:'mic',lang:'ru-RU',hint:true};save();theme();V={k:'rec'};settings();render()}
+ })[a]?.();
+});
+document.addEventListener('input',e=>{
+ if(e.target.id==='q'){Q=e.target.value;side()}
+ if(e.target.id==='ttl'){const r=R.find(x=>x.id===V.id);if(r){r.title=e.target.value||'Без названия';save();side()}}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#ov').classList.remove('on');if((e.ctrlKey||e.metaKey)&&e.key==='k'){e.preventDefault();$('#q').focus()}});
+addEventListener('online',()=>{online=true;main()});addEventListener('offline',()=>{online=false;main()});
+theme();save();render();
+</script>
+</body>
+</html>

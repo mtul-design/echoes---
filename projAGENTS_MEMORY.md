@@ -77,6 +77,7 @@
 - План: `docs/superpowers/plans/2026-12-08-echoes-android.md`
 - Спека/дизайн/архитектура: `docs/01-product-spec.md`, `docs/02-design.md`, `docs/03-architecture.md`
 - Прототип: `prototype/index.html`
+- Прототип десктопа: `prototype/desktop.html` (переиспользует `data.js`, `viz.js`, `theme.css`)
 - Ledger: `.superpowers/sdd/2026-12-08-echoes-android/progress.md` (git-ignored)
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Модель: `app/src/main/assets/models/vosk-model-small-ru-0.22.zip`
