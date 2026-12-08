@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +67,7 @@ import com.echoes.app.BuildConfig
 import com.echoes.app.R
 import com.echoes.app.core.ai.AiModelsRepository
 import com.echoes.app.core.ai.AiSettingsRepository
+import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.ThemeMode
@@ -83,11 +85,13 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     settingsRepository: SettingsRepository,
+    sessionRepository: SessionRepository,
     aiSettingsRepository: AiSettingsRepository,
     aiModelsRepository: AiModelsRepository,
     speechSettingsRepository: AiSettingsRepository,
     speechModelsRepository: AiModelsRepository,
     onBack: () -> Unit,
+    onOpenTrash: () -> Unit,
     onOpenSpike: (() -> Unit)?,
 ) {
     val viewModel: SettingsViewModel = viewModel(
@@ -105,7 +109,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val soon = stringResource(R.string.coming_soon)
+    var clearConfirm by remember { mutableStateOf(false) }
+    val historyCleared = stringResource(R.string.history_cleared)
     val autoLabel = stringResource(R.string.language_auto).substringBefore("-")
     val russianLabel = stringResource(R.string.language_ru)
 
@@ -284,12 +289,12 @@ fun SettingsScreen(
                     DataRow(
                         icon = Icons.Rounded.DeleteOutline,
                         title = stringResource(R.string.trash),
-                        onClick = { scope.launch { snackbar.showSnackbar(soon) } },
+                        onClick = onOpenTrash,
                     )
                     DataRow(
                         icon = Icons.Rounded.DeleteSweep,
                         title = stringResource(R.string.clear_history),
-                        onClick = { scope.launch { snackbar.showSnackbar(soon) } },
+                        onClick = { clearConfirm = true },
                     )
                 }
 
@@ -323,6 +328,35 @@ fun SettingsScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 20.dp),
+        )
+    }
+
+    if (clearConfirm) {
+        AlertDialog(
+            onDismissRequest = { clearConfirm = false },
+            title = { Text(stringResource(R.string.clear_history_title)) },
+            text = { Text(stringResource(R.string.clear_history_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        clearConfirm = false
+                        scope.launch {
+                            sessionRepository.trashAll()
+                            snackbar.showSnackbar(historyCleared)
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.clear_history),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
         )
     }
 }

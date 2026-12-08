@@ -124,6 +124,32 @@ class SessionRepositoryTest {
         assertNull(repository.observeSession("s1").first())
     }
 
+    @Test
+    fun clearHistory_movesEverythingToTrash() = runTest {
+        repository.createDraft(session(id = "s1"), transcript(id = "t1"), segments("t1"))
+        repository.createDraft(
+            session(id = "s2", createdAt = 2_000),
+            transcript(id = "t2", sessionId = "s2"),
+            segments("t2"),
+        )
+
+        repository.trashAll(at = 5_000)
+
+        assertTrue(repository.observeSessions("", SortOrder.NEWEST).first().isEmpty())
+        assertEquals(2, repository.observeTrash().first().size)
+    }
+
+    @Test
+    fun purge_removesSessionPermanently() = runTest {
+        repository.createDraft(session(), transcript(), segments("t1"))
+        repository.trash("s1", at = 1_000)
+
+        repository.purge("s1")
+
+        assertTrue(repository.observeTrash().first().isEmpty())
+        assertNull(repository.observeSession("s1").first())
+    }
+
     private fun session(
         id: String = "s1",
         title: String = "Встреча по проекту",

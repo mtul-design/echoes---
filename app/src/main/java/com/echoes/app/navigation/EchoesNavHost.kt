@@ -14,12 +14,14 @@ import com.echoes.app.feature.history.HistoryScreen
 import com.echoes.app.feature.home.HomeScreen
 import com.echoes.app.feature.record.RecordScreen
 import com.echoes.app.feature.settings.SettingsScreen
+import com.echoes.app.feature.trash.TrashScreen
 import com.echoes.app.spike.AsrSpikeScreen
 
 private object Routes {
     const val HOME = "home"
     const val HISTORY = "history"
     const val SETTINGS = "settings"
+    const val TRASH = "trash"
     const val RECORD = "record"
     const val DETAIL = "detail/{sessionId}"
     const val SPIKE = "spike"
@@ -67,16 +69,25 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 settingsRepository = container.settingsRepository,
+                sessionRepository = container.sessionRepository,
                 aiSettingsRepository = container.aiSettingsRepository,
                 aiModelsRepository = container.aiClient,
                 speechSettingsRepository = container.speechSettingsRepository,
                 speechModelsRepository = container.aiClient,
                 onBack = { navController.popBackStack() },
+                onOpenTrash = { navController.navigate(Routes.TRASH) },
                 onOpenSpike = if (BuildConfig.DEBUG) {
                     { navController.navigate(Routes.SPIKE) }
                 } else {
                     null
                 },
+            )
+        }
+
+        composable(Routes.TRASH) {
+            TrashScreen(
+                sessionRepository = container.sessionRepository,
+                onBack = { navController.popBackStack() },
             )
         }
 

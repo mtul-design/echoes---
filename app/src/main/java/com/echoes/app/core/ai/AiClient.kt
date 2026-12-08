@@ -308,8 +308,16 @@ class SttClient(private val settingsStore: AiSettingsRepository) {
                 DataOutputStream(BufferedOutputStream(request.outputStream)).use { output ->
                     output.writeField(boundary, "model", connection.model)
                     output.writeField(boundary, "response_format", "json")
-                    if (language.isNotBlank() && language != "auto") {
-                        output.writeField(boundary, "language", language)
+                    val effectiveLanguage = language
+                        .takeIf { it.isNotBlank() && it != "auto" }
+                        ?: "ru"
+                    output.writeField(boundary, "language", effectiveLanguage)
+                    if (effectiveLanguage == "ru") {
+                        output.writeField(
+                            boundary,
+                            "prompt",
+                            "Русская речь. Расшифруй дословно по-русски, сохраняя числа и имена.",
+                        )
                     }
                     output.writeFile(boundary, "file", file)
                     output.writeBytes("--$boundary--\r\n")

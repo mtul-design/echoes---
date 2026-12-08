@@ -16,6 +16,8 @@ import com.echoes.app.core.transcription.vosk.VoskModelManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.io.File
 
 class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
@@ -52,5 +54,11 @@ class AppContainer(context: Context) {
 
     init {
         recordingController.warmUp()
+        appScope.launch {
+            sessionRepository.purgeExpired(
+                now = System.currentTimeMillis(),
+                ttlMs = SessionRepository.TRASH_TTL_MS,
+            ).forEach { path -> runCatching { File(path).delete() } }
+        }
     }
 }

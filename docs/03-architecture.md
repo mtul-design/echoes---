@@ -181,7 +181,7 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 ## 7. ИИ
 
 - `AiClient`: OpenAI-compatible `/chat/completions` и Anthropic `/messages`;
-  `SttClient`: `/audio/transcriptions` (multipart WAV).
+  `SttClient`: `/audio/transcriptions` (multipart WAV); при «авто» — `language=ru` + русский prompt.
 - `AiSettingsStore`: список `AiConnection(id, name, baseUrl, apiKey, model)` в одном
   JSON, зашифрованном AES-GCM через Android Keystore; в DataStore/Room/логах ключа нет.
   Отдельный store для текстовых и STT-подключений.

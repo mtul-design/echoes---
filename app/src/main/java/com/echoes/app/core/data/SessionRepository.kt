@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import java.io.File
 
 class SessionRepository(
     private val database: EchoesDatabase,
@@ -131,9 +132,15 @@ class SessionRepository(
 
     suspend fun trash(id: String, at: Long = System.currentTimeMillis()) = dao.softDelete(id, at)
 
+    suspend fun trashAll(at: Long = System.currentTimeMillis()) = dao.softDeleteAll(at)
+
     suspend fun restore(id: String) = dao.restore(id)
 
-    suspend fun purge(id: String) = dao.hardDelete(id)
+    suspend fun purge(id: String) {
+        val session = dao.getSession(id)
+        dao.hardDelete(id)
+        session?.audioPath?.let { path -> runCatching { File(path).delete() } }
+    }
 
     suspend fun purgeExpired(now: Long, ttlMs: Long): List<String> = database.withTransaction {
         val cutoff = now - ttlMs
@@ -143,4 +150,8 @@ class SessionRepository(
     }
 
     suspend fun transcriptCount(sessionId: String): Int = dao.transcriptCount(sessionId)
+
+    companion object {
+        const val TRASH_TTL_MS: Long = 14L * 24 * 60 * 60 * 1000
+    }
 }

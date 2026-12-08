@@ -79,6 +79,9 @@ interface SessionDao {
     @Query("UPDATE recording_sessions SET deletedAt = :at WHERE id = :id")
     suspend fun softDelete(id: String, at: Long)
 
+    @Query("UPDATE recording_sessions SET deletedAt = :at WHERE deletedAt IS NULL")
+    suspend fun softDeleteAll(at: Long)
+
     @Query("UPDATE recording_sessions SET deletedAt = NULL WHERE id = :id")
     suspend fun restore(id: String)
 
