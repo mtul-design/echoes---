@@ -22,8 +22,8 @@ function closeSheet(silent) {
   if (silent) return;
 }
 function dismissSheet() {
-  // завершённую запись закрываем только явным действием, не тапом мимо шторки
-  if (S.mode === 'finish' && rec.running === false) return;
+  // закрытие шторки завершённой записи возвращает к записи, как в приложении
+  if (S.mode === 'finish' && rec.running === false) { resumeFromFinish(); return; }
   closeSheet(true);
 }
 
@@ -53,15 +53,11 @@ function openFinishSheet() {
       '<div class="m"><b>' + w + '</b><span>' + plural(w, 'слово', 'слова', 'слов') + '</span></div>' +
       '<div class="m"><b>' + time + '</b><span>создано</span></div>' +
     '</div>' +
-    '<div class="sheet-note"><span class="s-chip draft">Черновик · локально</span>Уточним текст после сохранения</div>' +
     (text
       ? '<div class="preview-box">' + esc(text) + '</div>'
       : '<div class="preview-box">Текст пока не распознан. Запись можно продолжить — ничего не потеряется.</div>') +
     '<button class="btn primary" data-act="save">Сохранить</button>' +
-    '<div class="btn-pair">' +
-      '<button class="btn ghost" data-act="resume">Продолжить</button>' +
-      '<button class="btn ghost" data-act="overwrite">Перезаписать</button>' +
-    '</div>' +
+    '<button class="btn ghost" data-act="overwrite">Перезаписать</button>' +
     '<button class="link danger" data-act="discard">Удалить запись</button>'
   );
 }
@@ -83,6 +79,7 @@ function saveRecording() {
     closeSheet(true); toIdle(); toast('Пустая запись не сохранена');
     return;
   }
+  const stt = S.aiStt[0];
   const item = {
     id: 'r' + Date.now(),
     title: S.settings.autoTitle ? autoTitle(text) : 'Запись ' + fmtDate(new Date().toISOString()),
@@ -90,9 +87,9 @@ function saveRecording() {
     duration: Math.max(1, Math.round(rec.elapsed / 1000)),
     audio: S.settings.saveAudio,
     text: text,
-    status: 'REFINING',
-    engine: 'Черновик · локально',
-    revision: 1,
+    status: stt ? 'FINAL' : 'DRAFT_ONLY',
+    engine: stt ? 'Облако · ' + stt.name : 'Черновик · локально',
+    revision: stt ? 2 : 1,
     summary: null,
     highlights: null
   };
@@ -103,8 +100,7 @@ function saveRecording() {
   closeSheet(true);
   toIdle();
   nav('home');
-  startRefine(item.id);
-  toast('Сохранено · уточняем текст');
+  toast(stt ? 'Сохранено · расшифровано облаком' : 'Сохранено');
 }
 
 function startRefine(id) {
@@ -134,10 +130,10 @@ function startRefine(id) {
 
 function statusInfo(r) {
   if (!r) return { label: '', short: '', cls: '' };
-  if (r.status === 'REFINING') return { label: 'Уточняем текст…', short: 'Уточняем', cls: 'wait' };
-  if (r.status === 'DRAFT_ONLY') return { label: 'Черновик · локально', short: 'Черновик', cls: 'draft' };
-  if (r.status === 'DRAFT') return { label: 'Черновик · локально', short: 'Черновик', cls: 'draft' };
-  return { label: r.engine || 'Whisper · облако', short: 'Whisper', cls: 'ok' };
+  if (r.status === 'REFINING') return { label: 'Уточняем', short: 'Уточняем', cls: 'wait' };
+  if (r.status === 'DRAFT_ONLY') return { label: 'Черновик', short: 'Черновик', cls: 'draft' };
+  if (r.status === 'DRAFT') return { label: 'Черновик', short: 'Черновик', cls: 'draft' };
+  return { label: 'Whisper', short: 'Whisper', cls: 'ok' };
 }
 
 function discardRecording() {
@@ -160,9 +156,9 @@ function discardRecording() {
     toIdle();
     toast(text ? 'Запись в корзине' : 'Запись удалена');
   };
-  if (rec.elapsed / 1000 > 20) {
+  if (rec.elapsed / 1000 > 0) {
     askConfirm({
-      title: 'Отменить запись?',
+      title: 'Удалить запись?',
       text: 'Запись и её текст переместятся в корзину. Восстановить можно 14 дней.',
       ok: 'В корзину',
       cb: go
@@ -186,9 +182,8 @@ function openRecMenu() {
     '<div class="grab"></div>' +
     '<div class="sheet-head"><div class="st">Запись ' + fmtDur(currentElapsed() / 1000) + '</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
     '<div style="margin-top:10px">' +
-      '<button class="rowbtn" data-act="lang-cycle">' + svg('globe', 17) + 'Язык<span class="val">' + langLabel() + '</span></button>' +
       '<button class="rowbtn" data-act="minimize">' + svg('back', 17) + 'Свернуть<span class="val">в фон</span></button>' +
-      '<button class="rowbtn danger" data-act="discard">' + svg('trash', 17) + 'Отменить запись</button>' +
+      '<button class="rowbtn danger" data-act="discard">' + svg('trash', 17) + 'Удалить запись</button>' +
     '</div>'
   );
 }
@@ -200,25 +195,29 @@ function daysLeft(t) {
 
 function openTrash() {
   purgeTrash();
-  const rows = S.trash.map(function (t) {
-    return '<div class="trash-row">' +
-      '<div class="trash-main">' +
-        '<div class="row-title"><span class="rt">' + esc(t.title) + '</span></div>' +
-        '<div class="row-meta">' + fmtDur(t.duration) + ' · удалится через ' + daysLeft(t) + ' ' + plural(daysLeft(t), 'день', 'дня', 'дней') + '</div>' +
-      '</div>' +
-      '<button class="t-act" data-act="restore" data-id="' + t.id + '" aria-label="Восстановить">' + svg('refresh', 16) + '</button>' +
-      '<button class="t-act danger" data-act="purge" data-id="' + t.id + '" aria-label="Удалить навсегда">' + svg('trash', 16) + '</button>' +
-    '</div>';
-  }).join('');
+  nav('trash');
+}
 
-  openSheet(
-    '<div class="grab"></div>' +
-    '<div class="sheet-head"><div class="st">Корзина</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
-    '<div class="sheet-sub">Удалённые записи хранятся 14 дней и затем исчезают сами.</div>' +
-    (S.trash.length
-      ? '<div class="trash-list">' + rows + '</div><button class="link danger" data-act="empty-trash">Очистить корзину</button>'
-      : '<div class="empty" style="padding:34px 10px 26px"><b>Корзина пуста</b><p>Сюда попадают записи, которые вы удалили.</p></div>')
-  );
+function renderTrash() {
+  purgeTrash();
+  const body = $('#trashBody'); if (!body) return;
+  if (!S.trash.length) {
+    body.innerHTML = '<div class="empty trash-empty"><div class="orb">' + svg('trash', 26) + '</div>' +
+      '<b>Корзина пуста</b><p>Сюда попадают удалённые записи. Их можно восстановить в течение 14 дней.</p></div>';
+    return;
+  }
+  body.innerHTML = S.trash.map(function (t) {
+    const left = daysLeft(t);
+    return '<div class="trash-card">' +
+      '<div class="tc-title">' + esc(t.title) + '</div>' +
+      '<div class="tc-meta">' + fmtDate(t.createdAt) + ' · ' + fmtDur(t.duration) + ' · удалится через ' + left + ' ' + plural(left, 'день', 'дня', 'дней') + '</div>' +
+      '<div class="tc-actions">' +
+        '<button class="rowbtn" style="width:auto;border:0;padding:8px 8px 8px 0" data-act="restore" data-id="' + t.id + '">' + svg('refresh', 16) + 'Восстановить</button>' +
+        '<span class="spacer"></span>' +
+        '<button class="rowbtn danger" style="width:auto;border:0;padding:8px 0" data-act="purge" data-id="' + t.id + '">' + svg('trash', 16) + 'Удалить навсегда</button>' +
+      '</div></div>';
+  }).join('');
+  paintIcons(body);
 }
 
 /* ---------- mic permission ---------- */
@@ -274,7 +273,6 @@ function renderHistory() {
       '<div class="row-main">' +
         '<div class="row-title"><span class="rt">' + esc(r.title) + '</span>' +
           '<span class="badge ' + st.cls + '">' + st.short + '</span>' +
-          (r.summary || r.highlights ? '<span class="badge">AI</span>' : '') +
         '</div>' +
         '<div class="row-meta">' + fmtDate(r.createdAt) + ' · ' + fmtDur(r.duration) + '</div>' +
         '<div class="row-snip">' + esc(r.text) + '</div>' +
@@ -349,15 +347,8 @@ function renderDetail() {
       '<span class="sep">·</span><span>' + w + ' ' + plural(w, 'слово', 'слова', 'слов') + '</span>' +
       (r.audio ? '<span class="sep">·</span><span>аудио</span>' : '') + '</div>' +
     '<div class="status-line"><span class="s-chip ' + st.cls + '">' + st.label + '</span>' +
-      (r.status === 'REFINING' ? '<span class="s-note">фоном</span>' : '') +
-      (r.status === 'DRAFT_ONLY' ? '<span class="s-note">не проверен</span>' : '') +
+      '<span class="s-note">' + esc(r.engine || '') + '</span>' +
     '</div>' +
-    (r.status === 'REFINING'
-      ? '<div class="refine-banner"><span class="pd"></span>Уточняем текст. Запись уже сохранена, ИИ включится после проверки.</div>'
-      : '') +
-    (r.status === 'DRAFT_ONLY'
-      ? '<div class="refine-banner draft"><span>Черновик не уточнён облаком.</span><button data-act="refine" data-id="' + r.id + '">Уточнить текст</button></div>'
-      : '') +
     (r.audio
       ? '<div class="player">' +
         '<button class="play" data-act="play" aria-label="Воспроизвести">' + svg(playing ? 'pause' : 'play', 16) + '</button>' +
@@ -380,58 +371,14 @@ function renderDetail() {
 
 /* ---------- AI ---------- */
 function aiHTML(r) {
-  const pending = S.ai.pending && S.ai.pending.id === r.id ? S.ai.pending.kind : null;
-  const locked = r.status === 'REFINING' || r.status === 'DRAFT';
-  const dis = locked ? ' disabled' : '';
   let out = '<div class="ai">';
-
-  if (locked) out += '<div class="ai-lock">Саммари и главное станут доступны после уточнения текста</div>';
-  else if (r.status === 'DRAFT_ONLY') out += '<div class="ai-warn">Текст не проверен — возможны неточности</div>';
-
+  if (r.status === 'DRAFT_ONLY') {
+    out += '<div class="ai-warn">Текст не проверен — возможны неточности</div>';
+  }
   out += '<div class="ai-row">' +
-    '<button class="ai-btn ' + (r.summary ? 'on' : '') + '" data-act="ai" data-kind="summary" data-id="' + r.id + '"' + dis + '>' + svg('sparkles', 17) + '<span>Саммари</span></button>' +
-    '<button class="ai-btn ' + (r.highlights ? 'on' : '') + '" data-act="ai" data-kind="highlights" data-id="' + r.id + '"' + dis + '>' + svg('list', 17) + '<span>Главное</span></button>' +
+    '<button class="ai-btn" data-act="ai" data-kind="summary" data-id="' + r.id + '">' + svg('sparkles', 17) + '<span>Саммари</span></button>' +
+    '<button class="ai-btn" data-act="ai" data-kind="highlights" data-id="' + r.id + '">' + svg('list', 17) + '<span>Главное</span></button>' +
   '</div>';
-
-  if ((r.summary || r.highlights) && r.aiHash && r.aiHash !== textHash(r.text)) {
-    out += '<div class="ai-stale">Текст изменился после обработки — обновите результат</div>';
-  }
-
-  if (pending === 'summary') out += skeleton('Создаём саммари…');
-  if (pending === 'highlights') out += skeleton('Выделяем главное…');
-
-  if (r.summary && pending !== 'summary') {
-    out += '<div class="ai-card">' +
-      '<div class="ai-head"><span>Саммари</span><div class="acts">' +
-        '<button data-act="ai-copy" data-kind="summary" data-id="' + r.id + '" aria-label="Копировать">' + svg('copy', 15) + '</button>' +
-        '<button data-act="ai-export" data-kind="summary" data-id="' + r.id + '" aria-label="Скачать">' + svg('download', 15) + '</button>' +
-        '<button data-act="ai" data-kind="summary" data-id="' + r.id + '" aria-label="Обновить">' + svg('refresh', 15) + '</button>' +
-      '</div></div>' +
-      '<div class="ai-body">' + esc(r.summary) + '</div></div>';
-  }
-
-  if (r.highlights && pending !== 'highlights') {
-    const h = r.highlights;
-    let list = '<ul>' + (h.points || []).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul>';
-    if (h.tasks && h.tasks.length) {
-      list += '<div class="ai-sub"><div class="lbl">Задачи и договорённости</div><ul>' +
-        h.tasks.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>';
-    }
-    out += '<div class="ai-card">' +
-      '<div class="ai-head"><span>Главное</span><div class="acts">' +
-        '<button data-act="ai-copy" data-kind="highlights" data-id="' + r.id + '" aria-label="Копировать">' + svg('copy', 15) + '</button>' +
-        '<button data-act="ai-export" data-kind="highlights" data-id="' + r.id + '" aria-label="Скачать">' + svg('download', 15) + '</button>' +
-        '<button data-act="ai" data-kind="highlights" data-id="' + r.id + '" aria-label="Обновить">' + svg('refresh', 15) + '</button>' +
-      '</div></div>' +
-      '<div class="ai-body">' + list + '</div></div>';
-  }
-
-  const e = S.ai.error;
-  if (e && e.id === r.id) {
-    out += '<div class="ai-err"><b>Не удалось обработать</b><span>Похоже, пропало соединение. Текст записи не пострадал — попробуйте ещё раз.</span>' +
-      '<button data-act="ai" data-kind="' + e.kind + '" data-id="' + r.id + '">Повторить</button></div>';
-  }
-
   return out + '</div>';
 }
 
@@ -439,30 +386,74 @@ function skeleton(cap) {
   return '<div class="skel"><div class="cap">' + svg('sparkles', 14) + esc(cap) + '</div><div class="line"></div><div class="line"></div><div class="line"></div></div>';
 }
 
+let aiResultState = null;
+
+function aiPrompt(kind, text) {
+  return (kind === 'summary'
+    ? 'Сделай краткое саммари этой транскрибации. Сохрани основной смысл и факты, не добавляй ничего от себя.'
+    : 'Выдели главное из этой транскрибации: ключевые мысли и задачи. Не добавляй факты, которых нет в тексте.') +
+    '\n\nТранскрибация:\n' + text;
+}
+
+function openAiHandoff(kind, r) {
+  copyText(aiPrompt(kind, r.text));
+  openSheet(
+    '<div class="grab"></div>' +
+    '<div class="sheet-head"><div class="st">Куда отправить?</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
+    '<div class="sheet-sub">Промпт и транскрибация скопированы в буфер. Если приложение не вставит текст само, вставьте его в чат.</div>' +
+    '<div style="margin-top:12px">' +
+      '<button class="rowbtn" data-act="ai-open-app">' + svg('globe', 18) + 'Claude</button>' +
+      '<button class="rowbtn" data-act="ai-open-app">' + svg('globe', 18) + 'ChatGPT</button>' +
+      '<button class="rowbtn" data-act="ai-open-app">' + svg('globe', 18) + 'Qwen</button>' +
+      '<button class="rowbtn" data-act="ai-open-app">' + svg('share', 18) + 'Другое приложение</button>' +
+    '</div>' +
+    '<button class="link" data-act="sheet-close">Закрыть</button>'
+  );
+}
+
+function openAiResult(kind, r) {
+  aiResultState = { kind: kind, id: r.id, text: null, loading: true, error: false };
+  renderAiResult();
+  setTimeout(function () {
+    if (!aiResultState || aiResultState.id !== r.id || aiResultState.kind !== kind) return;
+    if (!$('#sheet').classList.contains('show')) return;
+    if (S.demo.offline || S.demo.aiError) {
+      aiResultState.loading = false;
+      aiResultState.error = true;
+      renderAiResult();
+      return;
+    }
+    aiResultState.loading = false;
+    aiResultState.text = kind === 'summary' ? summarize(r.text) : aiText({ highlights: extractHighlights(r.text) }, 'highlights');
+    renderAiResult();
+  }, 1200);
+}
+
+function renderAiResult() {
+  const st = aiResultState; if (!st) return;
+  const title = st.kind === 'summary' ? 'Саммари' : 'Главное';
+  let body;
+  if (st.loading) {
+    body = '<div class="skel"><div class="cap">' + svg('sparkles', 14) + 'Считаем…</div><div class="line"></div><div class="line"></div><div class="line"></div></div>';
+  } else if (st.error) {
+    body = '<div class="ai-err"><b>Не удалось обработать</b><span>Похоже, пропало соединение. Текст записи не пострадал — попробуйте ещё раз.</span></div>';
+  } else {
+    body = '<div class="fulltext-sheet">' + esc(st.text) + '</div>';
+  }
+  openSheet(
+    '<div class="grab"></div>' +
+    '<div class="sheet-head"><div class="st">' + title + '</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
+    body +
+    (st.loading ? '' : '<button class="btn ghost" data-act="ai-copy-result">Скопировать ответ</button>' +
+      '<button class="btn ghost" data-act="ai-retry">Повторить</button>') +
+    '<button class="link" data-act="ai-handoff">Открыть в AI-приложении</button>'
+  );
+}
+
 function runAI(kind, id) {
   const r = findRecord(id); if (!r) return;
-  if (S.demo.offline) {
-    S.ai.pending = null;
-    S.ai.error = { id: id, kind: kind };
-    renderDetail();
-    toast('Нет подключения');
-    return;
-  }
-  S.ai.error = null;
-  S.ai.pending = { id: id, kind: kind };
-  renderDetail();
-  setTimeout(function () {
-    const p = S.ai.pending;
-    if (!p || p.id !== id || p.kind !== kind) return;
-    S.ai.pending = null;
-    if (S.demo.aiError) { S.ai.error = { id: id, kind: kind }; renderDetail(); return; }
-    if (kind === 'summary') r.summary = summarize(r.text);
-    else r.highlights = extractHighlights(r.text);
-    r.aiHash = textHash(r.text);
-    persistRecords();
-    renderDetail();
-    toast(kind === 'summary' ? 'Саммари готово' : 'Главное выделено');
-  }, 1700);
+  if (!aiConfigured()) { openAiHandoff(kind, r); return; }
+  openAiResult(kind, r);
 }
 
 const STOPWORDS = new Set(('и в во не что он на я с со как а то все она так его но да ты к у же вы за бы по только ее мне было вот от меня еще нет о из ему теперь когда даже ну ли если уже или ни быть был него до вас нибудь опять уж вам ведь там потом себя ничего ей может они тут где есть надо ней для мы тебя их чем была сам чтоб без будто чего разве тоже себе под будет ж тогда кто этот того потому этого какой совсем ним здесь этом один почти мой тем чтобы нее сейчас были куда зачем всех никогда можно при наконец два об другой хоть после над больше тот через эти нас про всего них какая много три эту моя впрочем хорошо свою этой перед иногда лучше чуть том нельзя такой им более всегда конечно всю между').split(' '));
@@ -554,6 +545,18 @@ function stopAudio(reset) {
   updatePlayIcon();
 }
 
+/* ---------- full transcript ---------- */
+function openFullTextSheet() {
+  const text = fullTranscript();
+  openSheet(
+    '<div class="grab"></div>' +
+    '<div class="sheet-head"><div class="st">Транскрибация</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
+    (text
+      ? '<div class="fulltext-sheet">' + esc(text) + '</div><button class="btn ghost" data-act="copy-full-text">Скопировать текст</button>'
+      : '<div class="sheet-sub">Текст пока не распознан.</div>')
+  );
+}
+
 /* ---------- export ---------- */
 const FMT_HINT = {
   txt: 'Обычный текст без оформления',
@@ -567,14 +570,36 @@ function openExportSheet(id) {
   openSheet(
     '<div class="grab"></div>' +
     '<div class="sheet-head"><div class="st">Экспорт</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
-    '<div class="sheet-sub">' + esc(r.title) + ' · ' + fmtDur(r.duration) + '</div>' +
-    '<div class="fmt-row">' + ['txt', 'md', 'docx'].map(function (f) {
-      return '<button data-act="fmt" data-v="' + f + '" class="' + (S.fmt === f ? 'on' : '') + '">' + f.toUpperCase() + '</button>';
-    }).join('') + '</div>' +
-    '<div class="sheet-sub" id="fmtHint">' + FMT_HINT[S.fmt] + '</div>' +
-    '<button class="btn primary" data-act="export-save" style="margin-top:14px">Сохранить на устройство</button>' +
-    '<button class="btn ghost" data-act="export-share">Поделиться файлом</button>'
+    '<div class="sheet-sub">Выберите формат — сразу откроется меню «Поделиться», чтобы отправить файл себе или другим.</div>' +
+    '<div class="export-list">' +
+      '<button class="export-row" data-act="export-fmt" data-v="txt">' + svg('doc', 20) +
+        '<span class="ex-main"><b>Обычный текст</b><small>TXT</small></span>' + svg('right', 16) + '</button>' +
+      '<button class="export-row" data-act="export-fmt" data-v="md">' + svg('doc', 20) +
+        '<span class="ex-main"><b>Markdown</b><small>MD</small></span>' + svg('right', 16) + '</button>' +
+      '<button class="export-row" data-act="export-fmt" data-v="docx">' + svg('doc', 20) +
+        '<span class="ex-main"><b>Word</b><small>DOCX</small></span>' + svg('right', 16) + '</button>' +
+    '</div>'
   );
+}
+
+async function exportFormat(fmt) {
+  const r = findRecord(S.exportId) || currentDetail();
+  if (!r) return;
+  S.fmt = fmt;
+  const out = buildExport(r, fmt);
+  const file = new File([out.blob], out.name, { type: out.blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: out.name }); closeSheet(true); return; } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(out.blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = out.name; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  closeSheet(true);
+  toast('Файл ' + fmt.toUpperCase() + ' сохранён');
 }
 
 const TRANSLIT = { 'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'e', 'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm', 'н': 'n', 'о': 'o', 'п': 'p', 'р': 'r', 'с': 's', 'т': 't', 'у': 'u', 'ф': 'f', 'х': 'h', 'ц': 'ts', 'ч': 'ch', 'ш': 'sh', 'щ': 'sch', 'ъ': '', 'ы': 'y', 'ь': '', 'э': 'e', 'ю': 'yu', 'я': 'ya' };
@@ -697,6 +722,182 @@ function docxBytes(r) {
   ]);
 }
 
+/* ---------- AI connections ---------- */
+const AI_PRESETS = {
+  text: [
+    { label: 'Polza AI', name: 'Polza AI', base: 'https://polza.ai/api/v1', model: 'openai/gpt-4o' },
+    { label: 'OpenAI', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    { label: 'Anthropic', name: 'Anthropic', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5-20250929' }
+  ],
+  stt: [
+    { label: 'Polza AI', name: 'Polza AI', base: 'https://polza.ai/api/v1', model: 'openai/whisper-large-v3-turbo' },
+    { label: 'OpenAI', name: 'OpenAI', base: 'https://api.openai.com/v1', model: 'whisper-1' },
+    { label: 'Groq', name: 'Groq', base: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' }
+  ]
+};
+
+const AI_MODELS = {
+  text: {
+    polza: [
+      ['openai/gpt-4o', 'GPT-4o'], ['openai/gpt-4o-mini', 'GPT-4o mini'],
+      ['anthropic/claude-sonnet-4-5-20250929', 'Claude Sonnet 4.5'],
+      ['google/gemini-2.5-flash', 'Gemini 2.5 Flash'],
+      ['deepseek/deepseek-chat', 'DeepSeek Chat'], ['qwen/qwen3-max', 'Qwen3 Max']
+    ],
+    openai: [['gpt-4o', 'GPT-4o'], ['gpt-4o-mini', 'GPT-4o mini'], ['o1', 'o1'], ['o3-mini', 'o3 mini']],
+    anthropic: [['claude-sonnet-4-5-20250929', 'Claude Sonnet 4.5'], ['claude-3-5-haiku', 'Claude Haiku 3.5']]
+  },
+  stt: {
+    polza: [
+      ['openai/whisper-large-v3-turbo', 'Whisper Large V3 Turbo'],
+      ['openai/whisper-1', 'Whisper 1'],
+      ['openai/gpt-4o-transcribe', 'GPT-4o Transcribe'],
+      ['google/chirp-3', 'Google Chirp 3'],
+      ['nvidia/parakeet-tdt-0.6b-v3', 'NVIDIA Parakeet v3'],
+      ['mistralai/voxtral-mini-transcribe', 'Voxtral Mini Transcribe']
+    ],
+    openai: [['whisper-1', 'Whisper 1'], ['gpt-4o-transcribe', 'GPT-4o Transcribe'], ['gpt-4o-mini-transcribe', 'GPT-4o mini Transcribe']],
+    groq: [['whisper-large-v3-turbo', 'Whisper Large V3 Turbo'], ['whisper-large-v3', 'Whisper Large V3']]
+  }
+};
+
+let aiDraft = null;
+let aiDraftKind = 'text';
+let aiDraftId = null;
+let aiDraftModels = null;
+
+function gainLabel(g) {
+  const p = Math.round((g - 1) * 100);
+  return p > 0 ? '+' + p + '%' : p < 0 ? p + '%' : '0%';
+}
+
+function maskKey(key) {
+  key = String(key || '');
+  return key.length <= 10 ? '••••••••' : key.slice(0, 4) + '••••••••' + key.slice(-4);
+}
+
+function aiList(kind) { return kind === 'text' ? S.aiText : S.aiStt; }
+
+function modelsFor(base, kind) {
+  const low = String(base || '').toLowerCase();
+  const pack = AI_MODELS[kind];
+  if (low.indexOf('polza.ai') >= 0) return pack.polza;
+  if (low.indexOf('openai.com') >= 0) return pack.openai;
+  if (low.indexOf('anthropic.com') >= 0) return pack.anthropic || pack.openai;
+  if (low.indexOf('groq.com') >= 0) return pack.groq || pack.openai;
+  return pack.polza;
+}
+
+function renderAiSection(kind) {
+  const list = aiList(kind);
+  const title = kind === 'text' ? 'Текстовая модель' : 'Модель транскрибации';
+  const hint = kind === 'text'
+    ? 'Саммари и главное считаются в приложении, если добавлен API. Без подключения откроется AI-приложение.'
+    : 'Подключите API распознавания речи. Без подключения работает встроенная модель.';
+  const addLabel = kind === 'text' ? 'Добавить API текстовой модели' : 'Добавить API модели транскрибации';
+  let out = '<div class="group"><div class="group-title">' + title + '</div>' +
+    '<div class="api-hint" style="margin-top:0">' + hint + '</div>' +
+    '<button class="api-add" data-act="ai-add" data-kind="' + kind + '"><span class="plus">' + svg('plus', 15) + '</span>' + addLabel + '</button>';
+  if (!list.length) {
+    out += '<div class="api-hint">' + (kind === 'text'
+      ? 'Пока нет подключений. Добавьте ключ, ссылку и модель.'
+      : 'Встроенная модель работает всегда. Подключение добавит облачную расшифровку при сохранении.') + '</div>';
+    if (kind === 'stt' && S.aiText.length && S.aiText[0].key && S.aiText[0].base.indexOf('anthropic.com') < 0) {
+      out += '<button class="api-use" data-act="ai-use-text">' + svg('globe', 17) + 'Использовать API текстовой модели</button>' +
+        '<div class="api-hint">Ключ и адрес возьмутся из текстового API. Останется выбрать модель распознавания.</div>';
+    }
+  } else {
+    list.forEach(function (c, idx) {
+      const selected = idx === 0;
+      const expanded = S.aiExpanded[kind] === c.id;
+      out += '<div class="api-card' + (selected ? ' sel' : '') + (expanded ? ' open' : '') + '" data-act="ai-toggle" data-kind="' + kind + '" data-id="' + c.id + '">' +
+        '<div class="api-card-head">' + svg('globe', 17) +
+          '<div class="api-card-main"><div class="api-card-name">' + esc(c.name) + '</div>' +
+            '<div class="api-card-model">' + esc(c.model) + '</div></div>' +
+          (selected ? '<span class="chk" style="color:var(--accent)">✓</span>' : '') +
+          '<span class="chev">›</span></div>' +
+        '<div class="api-details">' +
+          '<div class="api-detail-line">' + esc(c.base) + '</div>' +
+          '<div class="api-detail-line">' + (c.key ? 'Ключ сохранён: ' + esc(maskKey(c.key)) : 'Ключ не задан') + '</div>' +
+          '<div class="api-actions">' +
+            (selected ? '' : '<button data-act="ai-select" data-kind="' + kind + '" data-id="' + c.id + '">Выбрать</button>') +
+            '<button data-act="ai-edit" data-kind="' + kind + '" data-id="' + c.id + '">Модели</button>' +
+            '<button class="danger" data-act="ai-delete" data-kind="' + kind + '" data-id="' + c.id + '">Удалить</button>' +
+          '</div></div></div>';
+    });
+  }
+  return out + '</div>';
+}
+
+function renderAiEditor() {
+  const presets = AI_PRESETS[aiDraftKind];
+  const list = aiList(aiDraftKind);
+  const existing = aiDraftId ? list.find(function (c) { return c.id === aiDraftId; }) : null;
+  const hasKey = !!(existing && existing.key);
+  const providerOn = function (p) {
+    return aiDraft.name === p.name && aiDraft.base === p.base;
+  };
+  let html = '<div class="grab"></div>' +
+    '<div class="sheet-head"><div class="st">' + (aiDraftId ? 'Настроить API' : (aiDraftKind === 'text' ? 'Добавить API текстовой модели' : 'Добавить API модели транскрибации')) +
+    '</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
+    '<div class="api-label">Провайдер</div><div class="api-presets">' +
+      presets.map(function (p) {
+        return '<button data-act="ai-preset" data-kind="' + aiDraftKind + '" data-v="' + p.name + '" class="' + (providerOn(p) ? 'on' : '') + '">' + p.label + '</button>';
+      }).join('') + '</div>' +
+    '<div class="api-form">' +
+      '<div class="api-label">Название</div><input class="field" id="aiName" value="' + esc(aiDraft.name) + '">' +
+      '<div class="api-label">Ссылка (Base URL)</div><input class="field" id="aiBase" value="' + esc(aiDraft.base) + '">' +
+      '<div class="api-label">API-ключ</div><input class="field" id="aiKey" type="password" value="' + esc(aiDraft.key || '') + '" placeholder="' + (hasKey ? '••••••••••••' : 'Вставьте ключ') + '">' +
+      (hasKey ? '<div class="modal-note">Ключ сохранён: ' + esc(maskKey(existing.key)) + '. Оставьте поле пустым, чтобы не менять.</div>' : '') +
+      '<div class="api-label">Модель</div><input class="field" id="aiModel" value="' + esc(aiDraft.model) + '">' +
+      '<button class="api-add" data-act="ai-load" data-kind="' + aiDraftKind + '" style="margin-top:10px"><span class="plus">' + svg('refresh', 15) + '</span>Загрузить модели</button>' +
+    '</div>';
+  if (aiDraftModels) {
+    const q = (aiDraft.search || '').toLowerCase();
+    const shown = aiDraftModels.filter(function (m) { return !q || m[0].toLowerCase().indexOf(q) >= 0 || m[1].toLowerCase().indexOf(q) >= 0; });
+    html += '<div class="api-label">Выберите одну модель</div>' +
+      '<input class="field" id="aiSearch" value="' + esc(aiDraft.search || '') + '" placeholder="Поиск по названию или ID">' +
+      '<div class="model-list">' + shown.map(function (m) {
+        return '<div class="model-row' + (aiDraft.model === m[0] ? ' on' : '') + '" data-act="ai-pick" data-v="' + esc(m[0]) + '">' +
+          '<div class="mm"><div class="mname">' + esc(m[1]) + '</div><div class="mid">' + esc(m[0]) + '</div></div>' +
+          '<span class="chk">✓</span></div>';
+      }).join('') + '</div>' +
+      '<div class="modal-note">Polza отдаёт общий каталог. Доступность зависит от баланса и настроек ключа.</div>';
+  }
+  html += '<div class="modal-note">Ключ шифруется Android Keystore и остаётся на устройстве.</div>' +
+    '<button class="btn primary" data-act="ai-save" data-kind="' + aiDraftKind + '" style="margin-top:12px">Сохранить</button>';
+  openSheet(html);
+}
+
+function openAiEditor(kind, id, load) {
+  aiDraftKind = kind;
+  aiDraftId = id || null;
+  aiDraftModels = null;
+  const list = aiList(kind);
+  const existing = id ? list.find(function (c) { return c.id === id; }) : null;
+  const p = AI_PRESETS[kind][0];
+  aiDraft = existing
+    ? { name: existing.name, base: existing.base, model: existing.model, search: '' }
+    : { name: p.name, base: p.base, model: p.model, search: '' };
+  if (load) aiDraftModels = modelsFor(aiDraft.base, kind);
+  renderAiEditor();
+}
+
+function syncAiDraft() {
+  if (!aiDraft) return;
+  const name = $('#aiName'), base = $('#aiBase'), key = $('#aiKey'), model = $('#aiModel'), search = $('#aiSearch');
+  if (name) aiDraft.name = name.value.trim();
+  if (base) aiDraft.base = base.value.trim();
+  if (key) aiDraft.key = key.value.trim();
+  if (model) aiDraft.model = model.value.trim();
+  if (search) aiDraft.search = search.value.trim();
+}
+
+function aiHasStoredKey(kind, id) {
+  const c = aiList(kind).find(function (x) { return x.id === id; });
+  return !!(c && c.key);
+}
+
 /* ---------- settings ---------- */
 function renderSettings() {
   const s = S.settings;
@@ -731,6 +932,8 @@ function renderSettings() {
         '<button class="switch ' + (s.saveAudio ? 'on' : '') + '" data-act="toggle" data-v="saveAudio" aria-label="Сохранять аудио"></button></div>' +
       '<div class="setting"><div class="txt"><div class="s-title">Автоназвание</div><div class="s-sub">По первым словам записи</div></div>' +
         '<button class="switch ' + (s.autoTitle ? 'on' : '') + '" data-act="toggle" data-v="autoTitle"></button></div>' +
+      '<div class="mic-cap">Чувствительность микрофона</div>' +
+      '<div class="setting-slider"><input type="range" min="50" max="150" step="10" value="' + Math.round((s.micGain || 1) * 100) + '" data-mic-gain><span class="sv" id="micGainVal">' + gainLabel(s.micGain || 1) + '</span></div>' +
     '</div>' +
     '<div class="group"><div class="group-title">Анимация записи</div>' +
       '<div class="seg">' + [['waves', 'Волны'], ['bars', 'Спектр']].map(function (o) {
@@ -739,12 +942,14 @@ function renderSettings() {
       }).join('') + '</div>' +
       '<div class="prev-cap" style="text-align:left;margin-top:9px">Видно на экране во время записи</div>' +
     '</div>' +
+    renderAiSection('text') +
+    renderAiSection('stt') +
     '<div class="group"><div class="group-title">Данные</div>' +
       '<button class="rowbtn" data-act="open-trash">' + svg('trash', 17) + 'Корзина' +
         (S.trash.length ? '<span class="val">' + S.trash.length + '</span>' : '') + '</button>' +
       '<button class="rowbtn danger" data-act="clear-history">' + svg('trash', 17) + 'Очистить историю</button>' +
     '</div>' +
-    '<div class="ver">ECHOES · прототип 0.1 · данные только на устройстве</div>';
+    '<div class="ver">ECHOES · 1.0.0 · локально, кроме выбранных API</div>';
   paintIcons(body);
 }
 
@@ -778,6 +983,7 @@ function restoreDraft() {
   });
   if (rec.interim) { rec.interim.remove(); rec.interim = null; }
   const empty = $('#trEmpty'); if (empty) empty.style.display = 'none';
+  updatePreviewUI();
   rec.base = d.elapsed || 0;
   rec.elapsed = rec.base;
   rec.paused = true;
@@ -796,6 +1002,8 @@ document.addEventListener('click', function (e) {
 
   switch (act) {
     case 'start': startRecording(); break;
+    case 'open-full-text': openFullTextSheet(); break;
+    case 'copy-full-text': copyText(fullTranscript()); break;
     case 'pause': (S.mode === 'pause' || rec.paused) ? resumeRec() : pauseRec(); break;
     case 'stop': stopRec(); break;
     case 'minimize': closeSheet(true); minimizeRecording(); break;
@@ -845,6 +1053,7 @@ document.addEventListener('click', function (e) {
     case 'copy': (function () { const r = findRecord(id); if (r) copyText(r.text); })(); break;
     case 'share': (function () { const r = findRecord(id); if (r) shareText(r); })(); break;
     case 'export': openExportSheet(id); break;
+    case 'export-fmt': exportFormat(v); break;
     case 'fmt':
       S.fmt = v;
       document.querySelectorAll('.fmt-row button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === v); });
@@ -865,6 +1074,15 @@ document.addEventListener('click', function (e) {
 
     case 'refine': startRefine(id); toast('Уточняем текст…'); break;
     case 'ai': runAI(el.dataset.kind, id); break;
+    case 'ai-copy-result': if (aiResultState && aiResultState.text) copyText(aiResultState.text); break;
+    case 'ai-retry': if (aiResultState) runAI(aiResultState.kind, aiResultState.id); break;
+    case 'ai-handoff':
+      if (aiResultState) {
+        const r = findRecord(aiResultState.id);
+        if (r) openAiHandoff(aiResultState.kind, r);
+      }
+      break;
+    case 'ai-open-app': closeSheet(true); toast('Промпт скопирован — вставьте в чат'); break;
     case 'ai-copy': (function () { const r = findRecord(id); if (r) copyText(aiText(r, el.dataset.kind)); })(); break;
     case 'ai-export': exportAI(id, el.dataset.kind); break;
 
@@ -883,11 +1101,18 @@ document.addEventListener('click', function (e) {
       delete copy.deletedAt;
       S.records.unshift(copy);
       persistTrash(); persistRecords();
-      renderHistory(); renderHome();
+      renderHistory(); renderHome(); renderSettings();
       openTrash();
       toast('Запись восстановлена');
     })(); break;
-    case 'purge': S.trash = S.trash.filter(function (x) { return x.id !== id; }); persistTrash(); openTrash(); toast('Удалено навсегда'); break;
+    case 'purge':
+      askConfirm({ title: 'Удалить навсегда?', text: 'Запись, аудио и транскрибация будут удалены без возможности восстановления.', ok: 'Удалить', cb: function () {
+        closeSheet(true);
+        S.trash = S.trash.filter(function (x) { return x.id !== id; });
+        persistTrash(); renderTrash(); renderSettings();
+        toast('Удалено навсегда');
+      } });
+      break;
     case 'empty-trash':
       askConfirm({ title: 'Очистить корзину?', text: 'Все удалённые записи исчезнут навсегда.', ok: 'Очистить', cb: function () {
         closeSheet(true);
@@ -906,10 +1131,65 @@ document.addEventListener('click', function (e) {
         closeSheet(true);
         S.records.forEach(function (r) { moveToTrash(r); });
         S.records = []; persistRecords();
-        renderHistory(); renderHome();
+        renderHistory(); renderHome(); renderSettings();
         toast('История очищена');
       } });
       break;
+
+    case 'ai-add': openAiEditor(el.dataset.kind, null, false); break;
+    case 'ai-toggle': (function () {
+      const kind = el.dataset.kind, cid = el.dataset.id;
+      S.aiExpanded[kind] = S.aiExpanded[kind] === cid ? null : cid;
+      renderSettings();
+    })(); break;
+    case 'ai-edit': openAiEditor(el.dataset.kind, id, true); break;
+    case 'ai-select': (function () {
+      const kind = el.dataset.kind, list = aiList(kind);
+      const c = list.find(function (x) { return x.id === id; });
+      if (!c) return;
+      const rest = list.filter(function (x) { return x.id !== id; });
+      if (kind === 'text') S.aiText = [c].concat(rest); else S.aiStt = [c].concat(rest);
+      persistAi(); renderSettings(); toast('API выбран');
+    })(); break;
+    case 'ai-delete':
+      askConfirm({ title: 'Удалить подключение?', text: 'Ключ и настройки этой модели будут удалены с устройства.', ok: 'Удалить', cb: function () {
+        closeSheet(true);
+        if (el.dataset.kind === 'text') S.aiText = S.aiText.filter(function (x) { return x.id !== id; });
+        else S.aiStt = S.aiStt.filter(function (x) { return x.id !== id; });
+        persistAi(); renderSettings();
+      } });
+      break;
+    case 'ai-use-text': (function () {
+      const t = S.aiText[0]; if (!t) return;
+      const model = t.base.indexOf('groq.com') >= 0 ? 'whisper-large-v3-turbo' : (t.base.indexOf('openai.com') >= 0 ? 'whisper-1' : 'openai/whisper-large-v3-turbo');
+      S.aiStt.push({ id: 'stt' + Date.now(), name: t.name + ' · STT', base: t.base, key: t.key, model: model });
+      persistAi(); renderSettings(); toast('STT API добавлен');
+    })(); break;
+    case 'ai-preset': (function () {
+      syncAiDraft();
+      const p = AI_PRESETS[aiDraftKind].find(function (x) { return x.name === v; });
+      if (!p) return;
+      aiDraft.name = p.name; aiDraft.base = p.base; aiDraft.model = p.model; aiDraftModels = null;
+      renderAiEditor();
+    })(); break;
+    case 'ai-load': syncAiDraft(); aiDraftModels = modelsFor(aiDraft.base, aiDraftKind); renderAiEditor(); break;
+    case 'ai-pick': syncAiDraft(); aiDraft.model = v; renderAiEditor(); break;
+    case 'ai-save': (function () {
+      syncAiDraft();
+      if (!aiDraft.name || !aiDraft.base || !aiDraft.model) { toast('Заполните название, ссылку и модель'); return; }
+      const list = aiList(aiDraftKind);
+      const existing = aiDraftId ? list.find(function (x) { return x.id === aiDraftId; }) : null;
+      const key = aiDraft.key || (existing ? existing.key : '');
+      if (!key) { toast('Введите API-ключ'); return; }
+      const item = { id: aiDraftId || aiDraftKind.charAt(0) + Date.now(), name: aiDraft.name, base: aiDraft.base, key: key, model: aiDraft.model };
+      if (existing) {
+        const rest = list.filter(function (x) { return x.id !== existing.id; });
+        if (aiDraftKind === 'text') S.aiText = [item].concat(rest); else S.aiStt = [item].concat(rest);
+      } else {
+        if (aiDraftKind === 'text') S.aiText.push(item); else S.aiStt.push(item);
+      }
+      persistAi(); closeSheet(true); renderSettings(); updateRecUI(); toast('API сохранён');
+    })(); break;
 
     case 'demo': S.demo[v] = !S.demo[v]; renderPanel(); updateRecUI(); renderHome(); break;
     case 'demo-draft': demoDraft(); break;
@@ -930,6 +1210,20 @@ document.addEventListener('change', function (e) {
     S.settings.lang = e.target.value;
     persistSettings();
     renderHome();
+  }
+});
+
+document.addEventListener('input', function (e) {
+  if (e.target.matches('[data-mic-gain]')) {
+    S.settings.micGain = Math.max(0.5, Math.min(1.5, Number(e.target.value) / 100));
+    persistSettings();
+    const label = $('#micGainVal'); if (label) label.textContent = gainLabel(S.settings.micGain);
+  }
+  if (e.target.id === 'aiSearch') {
+    const q = e.target.value.trim().toLowerCase();
+    $$('.model-row').forEach(function (row) {
+      row.style.display = !q || row.textContent.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+    });
   }
 });
 

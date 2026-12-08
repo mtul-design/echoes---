@@ -19,7 +19,7 @@
 <div class="stage">
 
   <aside class="panel">
-    <div class="panel-title">ECHOES · прототип 0.1</div>
+    <div class="panel-title">ECHOES · прототип 1.0</div>
     <p class="panel-note">Демо-переключатели состояний. Данные и настройки хранятся локально в браузере.</p>
     <div class="panel-group" id="panelToggles"></div>
     <div class="panel-group">
@@ -73,7 +73,7 @@
               <button class="mic" data-act="start" aria-label="Начать запись"><span data-ic="mic" data-size="40"></span></button>
             </div>
             <h1>Голос становится текстом</h1>
-            <p class="lede">Нажмите на микрофон — ECHOES запишет и расшифрует речь в реальном времени.</p>
+            <p class="lede">Нажмите на микрофон — ECHOES запишет и расшифрует речь.</p>
             <div class="chips">
               <span class="chip"><span class="dot-sm"></span>Авто‑язык</span>
               <span class="chip" id="modeChip">Только текст</span>
@@ -84,7 +84,7 @@
 
         <div class="home-rec" id="homeRec">
           <div class="rec-top">
-            <button class="rec-ico" data-act="minimize" aria-label="Свернуть запись"><span data-ic="back" data-size="20"></span></button>
+            <button class="rec-ico" data-act="minimize" aria-label="Свернуть запись"><span data-ic="down" data-size="20"></span></button>
             <div class="rec-clock">
               <div class="rec-time" id="recTimer">00:00</div>
               <div class="rec-state"><i id="recDot"></i><span id="recStatus">Запись</span><span class="rec-badge" id="recBadge">Черновик · локально</span></div>
@@ -96,12 +96,16 @@
             <svg id="vizSvg" viewBox="0 0 390 150" preserveAspectRatio="none" aria-hidden="true"></svg>
           </div>
 
-          <div class="tr" id="trScroll">
+          <div class="cloud-hint" id="cloudHint">Текст примерный. После сохранения расшифруем облачной моделью.</div>
+
+          <div class="rec-textzone" id="recTextzone">
+            <div class="rec-preview" id="trScroll"><div id="trText"></div></div>
             <div class="tr-empty" id="trEmpty">
+              <div class="listen-pulse"><i></i><i></i><i></i><i></i></div>
               <b>Слушаем…</b>
               <span>Говорите — текст будет собираться здесь</span>
             </div>
-            <div id="trText"></div>
+            <button class="preview-more" data-act="open-full-text">Весь текст <span data-ic="right" data-size="14"></span></button>
           </div>
 
           <div class="err-box" id="trErr">
@@ -110,9 +114,7 @@
             <button data-act="retry-asr">Повторить</button>
           </div>
 
-          <button class="jump" id="jumpBtn" data-act="jump-end"><span data-ic="down" data-size="14"></span>К последнему</button>
-
-          <div class="tr-gap"></div>
+          <div class="rec-fill"></div>
 
           <div class="dock rec-dock">
             <button class="cap ghost" id="pauseBtn" data-act="pause"><span data-ic="pause" data-size="16"></span><span>Пауза</span></button>
@@ -149,6 +151,17 @@
           <button class="iconbtn" data-act="delete-current" aria-label="Удалить"><span data-ic="trash"></span></button>
         </div>
         <div class="scroll" id="detailBody"></div>
+      </section>
+
+      <!-- TRASH -->
+      <section class="screen" id="s-trash">
+        <div class="top">
+          <button class="iconbtn" data-act="back" aria-label="Назад"><span data-ic="back"></span></button>
+          <div class="h-title">Корзина</div>
+          <div class="spacer"></div>
+        </div>
+        <div class="trash-sub">Удалённые записи хранятся 14 дней</div>
+        <div class="scroll" id="trashBody"></div>
       </section>
 
       <!-- SETTINGS -->

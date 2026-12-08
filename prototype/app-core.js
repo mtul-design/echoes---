@@ -45,11 +45,14 @@ function plural(n, a, b, c) { const n10 = n % 10, n100 = n % 100; if (n10 === 1 
 const SETTINGS_KEY = 'echoes.settings.v2';
 
 const S = {
-  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', audioAsked: false }, LS.get(SETTINGS_KEY, {})),
+  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false }, LS.get(SETTINGS_KEY, {})),
   records: LS.get('echoes.records', null),
   draft: LS.get('echoes.draft', null),
   hasOwn: LS.get('echoes.hasOwn', false),
   trash: LS.get('echoes.trash', []),
+  aiText: LS.get('echoes.ai.text', []),
+  aiStt: LS.get('echoes.ai.stt', []),
+  aiExpanded: { text: null, stt: null },
   screen: null,
   stack: [],
   mode: 'idle',
@@ -82,6 +85,16 @@ function currentElapsed() {
 function persistRecords() { LS.set('echoes.records', S.records); }
 function persistSettings() { LS.set(SETTINGS_KEY, S.settings); }
 function persistTrash() { LS.set('echoes.trash', S.trash); }
+function persistAi() {
+  LS.set('echoes.ai.text', S.aiText);
+  LS.set('echoes.ai.stt', S.aiStt);
+}
+function aiConfigured() {
+  return S.aiText.some(function (c) { return c.key; });
+}
+function sttConfigured() {
+  return S.aiStt.some(function (c) { return c.key; });
+}
 
 function textHash(t) { return String(t || '').length + ':' + String(t || '').slice(0, 32); }
 function refineText(t) {
@@ -129,6 +142,7 @@ function nav(name, opts) {
   if (name === 'home') renderHome();
   if (name === 'history') renderHistory();
   if (name === 'settings') renderSettings();
+  if (name === 'trash') renderTrash();
   updateRecChipsUI();
   paintIcons();
 }
@@ -158,10 +172,26 @@ function resetRecording() {
   const text = $('#trText'); if (text) text.innerHTML = '';
   const empty = $('#trEmpty'); if (empty) empty.style.display = '';
   const sc = $('#trScroll'); if (sc) sc.scrollTop = 0;
-  const jump = $('#jumpBtn'); if (jump) jump.classList.remove('show');
+  const zone = $('#recTextzone'); if (zone) zone.classList.remove('has-text');
   rec.interim = document.createElement('span');
   rec.interim.className = 'interim';
   rec.interim.textContent = '';
+}
+
+function fullTranscript() {
+  var words = (rec.committed || []).slice();
+  if (rec.pending && rec.pending.length) words = words.concat(rec.pending);
+  return words.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function updatePreviewUI() {
+  const zone = $('#recTextzone'); if (!zone) return;
+  const hasText = !!fullTranscript() || !!(rec.interim && rec.interim.textContent.trim());
+  zone.classList.toggle('has-text', hasText);
+  if (hasText && rec.stick) {
+    const sc = $('#trScroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  }
 }
 
 function ensurePara() {
@@ -214,6 +244,7 @@ function tick() {
   if (rec.pending.length > 3) commitWord(rec.pending.shift());
   if (rec.interim) rec.interim.textContent = rec.pending.join(' ');
   const empty = $('#trEmpty'); if (empty) empty.style.display = 'none';
+  updatePreviewUI();
   if (rec.stick) { const sc = $('#trScroll'); if (sc) sc.scrollTop = sc.scrollHeight; }
 }
 
@@ -291,6 +322,7 @@ function stopRec() {
   }
   flushPending();
   if (rec.interim) { rec.interim.remove(); rec.interim = null; }
+  updatePreviewUI();
   setMode('finish');
   updateRecUI();
   stopViz();
@@ -343,6 +375,8 @@ function updateRecUI() {
   }
   const badge = $('#recBadge');
   if (badge) badge.textContent = (S.settings.liveText && !S.demo.noModel) ? 'Черновик · локально' : 'Запись локально';
+  const cloud = $('#cloudHint');
+  if (cloud) cloud.classList.toggle('show', sttConfigured());
   if (err) {
     if (S.demo.offline && !paused) {
       err.innerHTML = '<div class="eb-top">' + svg('wifiOff', 16) + 'Нет подключения</div><p>Запись продолжается. Текст восстановится, когда связь вернётся.</p>';
