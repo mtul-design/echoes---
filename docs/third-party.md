@@ -1,18 +1,19 @@
 # Third-party notices
 
-## Vosk API
+## sherpa-onnx
 
-- Project: https://github.com/alphacep/vosk-api
+- Project: https://github.com/k2-fsa/sherpa-onnx
 - License: Apache License 2.0
-- Used for: on-device streaming speech recognition.
+- Used for: on-device speech recognition (offline GigaAM).
+- Android build: `sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
+  (ONNX Runtime and C++ runtime are statically linked).
 
-## Vosk Russian small model 0.22
+## GigaAM-v3 E2E CTC INT8
 
-- Source: https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip
-- License: Apache License 2.0
-- Size: 45 MB zip, ~87 MB unpacked.
-- Bundled in the APK as `assets/models/vosk-model-small-ru-0.22.zip`, unpacked into
-  app-private storage on first use.
+- Source: https://huggingface.co/nocmt/GigaAM-v3-E2E-CTC-int8-ONNX
+- License: MIT
+- Size: ~215 MB (`model.int8.onnx` + `tokens.txt`).
+- Downloaded once into app-private storage (`filesDir/models/gigaam-v3`), not bundled in the APK.
 
 ## Haze
 

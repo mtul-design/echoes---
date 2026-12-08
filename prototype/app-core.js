@@ -45,7 +45,7 @@ function plural(n, a, b, c) { const n10 = n % 10, n100 = n % 100; if (n10 === 1 
 const SETTINGS_KEY = 'echoes.settings.v2';
 
 const S = {
-  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false }, LS.get(SETTINGS_KEY, {})),
+  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false, sttMode: 'builtin' }, LS.get(SETTINGS_KEY, {})),
   records: LS.get('echoes.records', null),
   draft: LS.get('echoes.draft', null),
   hasOwn: LS.get('echoes.hasOwn', false),
@@ -67,7 +67,7 @@ const S = {
 };
 if (!S.records) { S.records = seedRecords(); LS.set('echoes.records', S.records); }
 S.records.forEach(function (r) {
-  if (!r.status) { r.status = 'FINAL'; r.engine = 'Whisper · облако'; r.revision = 1; }
+  if (!r.status) { r.status = 'FINAL'; r.engine = 'GigaAM · локально'; r.revision = 1; }
 });
 
 const rec = {
@@ -93,7 +93,7 @@ function aiConfigured() {
   return S.aiText.some(function (c) { return c.key; });
 }
 function sttConfigured() {
-  return S.aiStt.some(function (c) { return c.key; });
+  return S.settings.sttMode === 'api' && S.aiStt.some(function (c) { return c.key; });
 }
 
 function textHash(t) { return String(t || '').length + ':' + String(t || '').slice(0, 32); }

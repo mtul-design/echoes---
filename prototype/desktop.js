@@ -45,7 +45,7 @@ function maskKey(k) { k = String(k || ''); return k.length <= 10 ? '••••
 /* ---------- state ---------- */
 const SK = 'echoes.desktop.settings';
 const S = {
-  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false, source: 'mic' }, LS.get(SK, {})),
+  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false, source: 'mic', sttMode: 'builtin' }, LS.get(SK, {})),
   records: LS.get('echoes.desktop.records', null),
   draft: LS.get('echoes.desktop.draft', null),
   hasOwn: LS.get('echoes.desktop.hasOwn', false),
@@ -63,7 +63,7 @@ const S = {
   audio: { id: null, playing: false, t: 0, timer: null }
 };
 if (!S.records) { S.records = seedRecords(); LS.set('echoes.desktop.records', S.records); }
-S.records.forEach((r) => { if (!r.status) { r.status = 'FINAL'; r.engine = 'Whisper · облако'; r.revision = 1; } });
+S.records.forEach((r) => { if (!r.status) { r.status = 'FINAL'; r.engine = 'GigaAM · локально'; r.revision = 1; } });
 
 const rec = {
   running: false, paused: false, started: 0, base: 0, elapsed: 0,
@@ -78,7 +78,7 @@ const persistSettings = () => LS.set(SK, S.settings);
 const persistTrash = () => LS.set('echoes.desktop.trash', S.trash);
 const persistAi = () => { LS.set('echoes.desktop.ai.text', S.aiText); LS.set('echoes.desktop.ai.stt', S.aiStt); };
 const aiConfigured = () => S.aiText.some((c) => c.key);
-const sttConfigured = () => S.aiStt.some((c) => c.key);
+const sttConfigured = () => S.settings.sttMode === 'api' && S.aiStt.some((c) => c.key);
 
 const TRASH_TTL = 14 * 24 * 3600 * 1000;
 function purgeTrash() {
@@ -446,7 +446,7 @@ function autoTitle(text) {
 function saveRecording() {
   const text = rec.text.replace(/\s+/g, ' ').trim();
   if (!text) { closeModal(); S.mode = 'idle'; render(); toast('Пустая запись не сохранена'); return; }
-  const stt = S.aiStt[0];
+  const stt = S.settings.sttMode === 'api' ? S.aiStt[0] : null;
   const item = {
     id: 'r' + Date.now(),
     title: S.settings.autoTitle ? autoTitle(text) : 'Запись ' + fmtDate(new Date().toISOString()),
@@ -455,9 +455,9 @@ function saveRecording() {
     audio: S.settings.saveAudio,
     src: rec.src,
     text: text,
-    status: stt ? 'FINAL' : 'DRAFT_ONLY',
-    engine: stt ? 'Облако · ' + stt.name : 'Черновик · локально',
-    revision: stt ? 2 : 1,
+    status: 'FINAL',
+    engine: stt ? 'Облако · ' + stt.name : 'GigaAM · локально',
+    revision: 2,
     summary: null, highlights: null
   };
   S.records.unshift(item);
@@ -467,7 +467,7 @@ function saveRecording() {
   closeModal();
   S.mode = 'idle';
   view('det', item.id);
-  toast(stt ? 'Сохранено · расшифровано облаком' : 'Сохранено');
+  toast(stt ? 'Сохранено · расшифровано облаком' : 'Сохранено · GigaAM');
 }
 
 function discardRecording() {
@@ -557,7 +557,7 @@ function openMicSheet() {
 function statusInfo(r) {
   if (!r) return { label: '', short: '', cls: '' };
   if (r.status === 'DRAFT_ONLY' || r.status === 'DRAFT') return { label: 'Черновик', short: 'Черновик', cls: 'draft' };
-  return { label: 'Whisper', short: 'Whisper', cls: 'ok' };
+  return { label: 'Готово', short: 'Готово', cls: 'ok' };
 }
 
 function detView(r) {
@@ -1026,7 +1026,14 @@ function setView() {
     '<div class="group"><div class="group-title">Анимация записи</div>' +
       '<div class="seg">' + [['waves', 'Волны'], ['bars', 'Спектр']].map((o) => '<button data-act="viz" data-v="' + o[0] + '" class="' + ((s.viz === 'bars' ? 'bars' : 'waves') === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>' +
     '</div>' +
-    renderAiSection('text') + renderAiSection('stt') +
+    renderAiSection('text') +
+    '<div class="group"><div class="group-title" style="margin-top:20px">Распознавание речи</div>' +
+      '<div class="seg">' + [['builtin', 'Встроенная'], ['api', 'По API']].map((o) => '<button data-act="stt-mode" data-v="' + o[0] + '" class="' + ((s.sttMode === 'api' ? 'api' : 'builtin') === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') + '</div>' +
+      (s.sttMode === 'api'
+        ? '<div class="api-hint" style="margin-top:9px">Подключение для облачной расшифровки — ниже</div>'
+        : '<div class="setting"><div class="txt"><div class="s-title">GigaAM-v3 · встроенная</div><div class="s-sub">215 МБ · скачана · работает офлайн</div></div><span class="val" style="color:var(--accent)">✓</span></div>') +
+    '</div>' +
+    (s.sttMode === 'api' ? renderAiSection('stt') : '') +
     '<div class="group"><div class="group-title" style="margin-top:20px">Данные</div>' +
       '<button class="rowbtn" data-act="open-trash">' + svg('trash', 17) + 'Корзина' + (S.trash.length ? '<span class="val">' + S.trash.length + '</span>' : '') + '</button>' +
       '<button class="rowbtn danger" data-act="clear-history">' + svg('trash', 17) + 'Очистить историю</button>' +
@@ -1159,6 +1166,7 @@ document.addEventListener('click', (e) => {
     case 'theme': S.settings.theme = v; persistSettings(); applyTheme(); render(); break;
     case 'palette': S.settings.palette = v; persistSettings(); applyTheme(); render(); toast('Палитра обновлена'); break;
     case 'viz': S.settings.viz = v; persistSettings(); render(); break;
+    case 'stt-mode': S.settings.sttMode = v; persistSettings(); render(); break;
     case 'open-trash': view('trash'); break;
     case 'restore': (function () {
       const t = S.trash.find((x) => x.id === id);

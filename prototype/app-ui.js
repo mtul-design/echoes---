@@ -79,7 +79,7 @@ function saveRecording() {
     closeSheet(true); toIdle(); toast('Пустая запись не сохранена');
     return;
   }
-  const stt = S.aiStt[0];
+  const stt = S.settings.sttMode === 'api' ? S.aiStt[0] : null;
   const item = {
     id: 'r' + Date.now(),
     title: S.settings.autoTitle ? autoTitle(text) : 'Запись ' + fmtDate(new Date().toISOString()),
@@ -87,9 +87,9 @@ function saveRecording() {
     duration: Math.max(1, Math.round(rec.elapsed / 1000)),
     audio: S.settings.saveAudio,
     text: text,
-    status: stt ? 'FINAL' : 'DRAFT_ONLY',
-    engine: stt ? 'Облако · ' + stt.name : 'Черновик · локально',
-    revision: stt ? 2 : 1,
+    status: 'FINAL',
+    engine: stt ? 'Облако · ' + stt.name : 'GigaAM · локально',
+    revision: 2,
     summary: null,
     highlights: null
   };
@@ -100,7 +100,7 @@ function saveRecording() {
   closeSheet(true);
   toIdle();
   nav('home');
-  toast(stt ? 'Сохранено · расшифровано облаком' : 'Сохранено');
+  toast(stt ? 'Сохранено · расшифровано облаком' : 'Сохранено · GigaAM');
 }
 
 function startRefine(id) {
@@ -133,7 +133,7 @@ function statusInfo(r) {
   if (r.status === 'REFINING') return { label: 'Уточняем', short: 'Уточняем', cls: 'wait' };
   if (r.status === 'DRAFT_ONLY') return { label: 'Черновик', short: 'Черновик', cls: 'draft' };
   if (r.status === 'DRAFT') return { label: 'Черновик', short: 'Черновик', cls: 'draft' };
-  return { label: 'Whisper', short: 'Whisper', cls: 'ok' };
+  return { label: 'Готово', short: 'Готово', cls: 'ok' };
 }
 
 function discardRecording() {
@@ -940,7 +940,16 @@ function renderSettings() {
       '<div class="prev-cap" style="text-align:left;margin-top:9px">Видно на экране во время записи</div>' +
     '</div>' +
     renderAiSection('text') +
-    renderAiSection('stt') +
+    '<div class="group"><div class="group-title">Распознавание речи</div>' +
+      '<div class="seg">' + [['builtin', 'Встроенная'], ['api', 'По API']].map(function (o) {
+        const cur = s.sttMode === 'api' ? 'api' : 'builtin';
+        return '<button data-act="stt-mode" data-v="' + o[0] + '" class="' + (cur === o[0] ? 'on' : '') + '">' + o[1] + '</button>';
+      }).join('') + '</div>' +
+      (s.sttMode === 'api'
+        ? '<div class="prev-cap" style="text-align:left;margin-top:9px">Подключение для облачной расшифровки — ниже</div>'
+        : '<div class="setting"><div class="txt"><div class="s-title">GigaAM-v3 · встроенная</div><div class="s-sub">215 МБ · скачана · работает офлайн</div></div><span class="val" style="color:var(--accent)">✓</span></div>') +
+    '</div>' +
+    (s.sttMode === 'api' ? renderAiSection('stt') : '') +
     '<div class="group"><div class="group-title">Данные</div>' +
       '<button class="rowbtn" data-act="open-trash">' + svg('trash', 17) + 'Корзина' +
         (S.trash.length ? '<span class="val">' + S.trash.length + '</span>' : '') + '</button>' +
@@ -1089,6 +1098,7 @@ document.addEventListener('click', function (e) {
     case 'theme': smooth(function () { S.settings.theme = v; persistSettings(); applyTheme(); renderSettings(); }); break;
     case 'palette': smooth(function () { S.settings.palette = v; persistSettings(); applyTheme(); renderSettings(); }); toast('Палитра обновлена'); break;
     case 'viz': smooth(function () { S.settings.viz = v; persistSettings(); buildViz(); renderSettings(); if (rec.running) startViz(); }); break;
+    case 'stt-mode': smooth(function () { S.settings.sttMode = v; persistSettings(); renderSettings(); }); break;
     case 'open-trash': openTrash(); break;
     case 'restore': (function () {
       const t = S.trash.find(function (x) { return x.id === id; });
@@ -1192,7 +1202,7 @@ document.addEventListener('click', function (e) {
     case 'demo-draft': demoDraft(); break;
     case 'demo-audio-ask': S.settings.audioAsked = false; persistSettings(); toast('Спросим при следующей записи'); break;
     case 'seed-history': S.records = seedRecords().map(function (r) {
-      if (!r.status) { r.status = 'FINAL'; r.engine = 'Whisper · облако'; r.revision = 1; }
+      if (!r.status) { r.status = 'FINAL'; r.engine = 'GigaAM · локально'; r.revision = 1; }
       return r;
     }); persistRecords(); renderHistory(); renderHome(); toast('Демо-записи возвращены'); break;
     case 'reset-all': localStorage.clear(); location.reload(); break;

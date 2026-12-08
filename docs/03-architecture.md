@@ -57,10 +57,10 @@ worker/RefineSessionWorker.kt финальный проход
 | title | String | автоназвание или ручное |
 | createdAt | Long | epoch ms |
 | durationMs | Long | |
-| audioPath | String? | приватный файл `.m4a` |
+| audioPath | String? | приватный файл `.wav` |
 | status | String | DRAFT, REFINING, FINAL, DRAFT_ONLY |
 | language | String | auto/ru/en |
-| engine | String | «Черновик · локально», «Whisper · локально» |
+| engine | String | «Черновик · локально», «GigaAM · локально», «Облако · …» |
 | revision | Int | растёт при финале |
 | deletedAt | Long? | корзина, TTL 14 дней |
 | aiHash | String? | хэш текста для staleness |
@@ -140,7 +140,7 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 
 Фабрики движков возвращают реальный движок, если модель скачана, иначе
 `NoopStreamingTranscriber` + статус «текст после остановки». Замена движка — только
-через DI, UI не знает о sherpa/Whisper.
+через DI, UI не знает о sherpa/GigaAM или облачном Whisper.
 
 ## 5. Запись
 
@@ -148,11 +148,11 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
   `Finished`, `Error`. Единый источник истины для UI и сервиса.
 - `RecordingService` — foreground service с `foregroundServiceType="microphone"`,
   постоянное уведомление с паузой/стопом, `START_NOT_STICKY`.
-- `AudioRecord` 48 кГц, mono, PCM16; WAV пишется в 48 кГц, для Vosk поток
+- `AudioRecord` 48 кГц, mono, PCM16; WAV пишется в 48 кГц, для GigaAM поток
   усредняется до 16 кГц; один поток раздаёт данные:
-  1) AAC-энкодеру (MediaCodec + MediaMuxer) в `.m4a`;
+  1) WAV-синку (`WavPcmSink`) в `.wav`;
   2) потоковому ASR, если модель доступна.
-- Аудиофайл — `filesDir/recordings/<sessionId>.m4a`; черновик текста — в Room/сессии
+- Аудиофайл — `filesDir/recordings/<sessionId>.wav`; черновик текста — в Room/сессии
   каждые 2.5 с и при каждом Final-сегменте.
 - Пауза останавливает чтение микрофона, таймер замораживается; продолжение —
   новый отрезок, таймкоды сквозные.
@@ -166,15 +166,13 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 - «Завершить» на экране записи ставит движок на паузу и показывает шторку;
   свайп шторки возвращает к записи. Окончательная остановка — Save/Discard/уведомление.
 - `RecordingController.saveFinished()` финализирует WAV и сессию, затем сохраняет.
-- Vosk-модель прогревается в фоне при старте `AppContainer`.
+- GigaAM-модель скачивается по кнопке в настройках; на старте приложения не грузится.
 - `RefineSessionWorker` (CoroutineWorker) ставится уникально по `sessionId`.
-- VAD режет аудио по паузам с перекрытием 300–500 мс; куски < лимита провайдера.
-- `FinalTranscriber`:
-  - MVP: локальный whisper.cpp (quantized tiny/base), офлайн;
-  - позже: облачный Whisper/Vosk через тот же интерфейс, с ключом/бэкендом.
-- Сегменты склеиваются, дубли на стыках убираются по таймкодам.
-- Ошибка: retry с backoff; fallback на другой движок; иначе `DRAFT_ONLY` +
-  «Уточнить текст» (ручной запуск).
+- Локальный финал: `GigaAmFileTranscriber` перерасшифровывает весь 16 кГц WAV кусками
+  до 30 с (подбирая паузу), прогресс — в шторке сохранения; текст чанков склеивается.
+- Облачный финал: `WavChunker` режет 16 кГц WAV по тишине на куски до 6 мин/11.5 МБ;
+  повтор чанка при сетевой ошибке; при окончательной ошибке сохраняется локальный текст.
+- Ошибка: сохраняется локальный текст, статус `DRAFT_ONLY` с «Уточнить текст».
 - Успех: транзакция — новый transcript `FINAL`, старый остаётся ревизией.
 - Замена в UI: по сегментам, без прыжка; если пользователь скроллит/выделяет —
   отложить на 2–3 с.
@@ -256,9 +254,9 @@ Manifest:
 
 | Риск | План |
 |---|---|
-| sherpa-onnx AAR/модель не собирается | spike в начале; fallback на Vosk (AAR + RU-модель) или локальный Whisper; интерфейс уже готов |
-| whisper.cpp медленный на 720G | quantized tiny/base, чанки, WorkManager, прогресс/отмена |
+| sherpa-onnx AAR не грузит `.so` | использовать static-link AAR 2.0.3 (onnxruntime и C++ вшиты); обычный AAR падает на `libc++_shared.so` |
+| GigaAM медленный на слабом телефоне | INT8, 4 потока, куски 4–6 с для live и 30 с для финала; финальный проход можно вынести в WorkManager |
 | Haze blur просаживает fps | профилировать; fallback на полупрозрачные слои |
 | Realme UI убивает сервис | battery optimization prompt + постоянное уведомление + сохранение каждые 2.5 с |
-| Долгая запись и память | AAC, проверка StatFs, предупреждение, удаление аудио по настройке |
-| Модель 50–100 МБ | скачивание с прогрессом, проверка SHA, возможность отменить |
+| Долгая запись и память | WAV, проверка StatFs, предупреждение, удаление аудио по настройке |
+| Модель 215 МБ | скачивание с прогрессом, проверка размера `tokens.txt`, возможность отменить |
