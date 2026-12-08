@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +49,6 @@ import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.SessionSummary
-import com.echoes.app.ui.components.EchoChip
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.MicButton
@@ -180,29 +178,6 @@ fun HomeScreen(
                     onClick = onStartRecording,
                     contentDescription = stringResource(R.string.mic_start),
                 )
-                Spacer(Modifier.height(26.dp))
-                Text(
-                    text = stringResource(R.string.home_headline),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.home_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EchoChip(text = languageLabel(state.language), dot = true)
-                    EchoChip(
-                        text = stringResource(
-                            if (state.saveAudio) R.string.mode_audio else R.string.mode_text,
-                        ),
-                    )
-                }
             }
 
             state.lastSession?.let { session ->
@@ -286,11 +261,4 @@ private fun LastSessionRow(
             )
         }
     }
-}
-
-@Composable
-private fun languageLabel(language: String): String = when (language) {
-    "ru" -> stringResource(R.string.language_ru)
-    "en" -> stringResource(R.string.language_en)
-    else -> stringResource(R.string.language_auto)
 }
