@@ -162,7 +162,10 @@ interface TranscriptExporter { fun export(session: Session, format: Format): Exp
 
 ## 6. Финальный проход
 
-- После «Стоп» сессия сохраняется сразу (`DRAFT`), UI не ждёт.
+- «Завершить» на экране записи ставит движок на паузу и показывает шторку;
+  свайп шторки возвращает к записи. Окончательная остановка — Save/Discard/уведомление.
+- `RecordingController.saveFinished()` финализирует WAV и сессию, затем сохраняет.
+- Vosk-модель прогревается в фоне при старте `AppContainer`.
 - `RefineSessionWorker` (CoroutineWorker) ставится уникально по `sessionId`.
 - VAD режет аудио по паузам с перекрытием 300–500 мс; куски < лимита провайдера.
 - `FinalTranscriber`:
