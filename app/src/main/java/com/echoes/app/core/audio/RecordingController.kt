@@ -58,6 +58,9 @@ class RecordingController(
     private val _transcribing = MutableStateFlow(false)
     val transcribing: StateFlow<Boolean> = _transcribing.asStateFlow()
 
+    private val _finishSheet = MutableStateFlow(false)
+    val finishSheet: StateFlow<Boolean> = _finishSheet.asStateFlow()
+
     private val _sessionId = MutableStateFlow<String?>(null)
     val sessionId: StateFlow<String?> = _sessionId.asStateFlow()
 
@@ -124,7 +127,28 @@ class RecordingController(
 
     fun pause() = engine.pause()
 
-    fun resume() = engine.resume()
+    fun resume() {
+        _finishSheet.value = false
+        engine.resume()
+    }
+
+    fun requestFinish() {
+        val state = engine.state.value
+        if (state != RecordingState.Recording && state != RecordingState.Paused) return
+        if (state == RecordingState.Recording) engine.pause()
+        _finishSheet.value = true
+    }
+
+    fun cancelFinish() {
+        _finishSheet.value = false
+        if (engine.state.value == RecordingState.Paused) engine.resume()
+    }
+
+    fun warmUp() {
+        scope.launch {
+            runCatching { ensureModel() }
+        }
+    }
 
     suspend fun stop() {
         persistJob?.cancel()
@@ -133,6 +157,12 @@ class RecordingController(
         val result = engine.stop()
         persistDraft(result.durationMs, result.segments, result.audioFile)
         RecordingService.stop(context)
+        _finishSheet.value = true
+    }
+
+    suspend fun saveFinished(): String? {
+        stop()
+        return save()
     }
 
     suspend fun save(): String? {
@@ -195,6 +225,7 @@ class RecordingController(
         val id = _sessionId.value
         persistJob?.cancel()
         persistJob = null
+        _finishSheet.value = false
         if (id != null) {
             sessionRepository.trash(id)
             audioFile?.delete()
@@ -246,6 +277,7 @@ class RecordingController(
         _error.value = null
         _preparing.value = false
         _transcribing.value = false
+        _finishSheet.value = false
         draftTranscript = null
         audioFile = null
     }

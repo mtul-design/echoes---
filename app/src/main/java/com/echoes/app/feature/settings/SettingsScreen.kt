@@ -272,7 +272,12 @@ fun SettingsScreen(
                     AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
                 }
                 item {
-                    AiSettingsSection(viewModel = viewModel, aiSettings = speechSettings, speech = true)
+                    AiSettingsSection(
+                        viewModel = viewModel,
+                        aiSettings = speechSettings,
+                        speech = true,
+                        textSettings = aiSettings,
+                    )
                 }
                 item {
                     SectionTitle(stringResource(R.string.data_section))

@@ -59,6 +59,7 @@ class SettingsRepositoryTest {
         assertTrue(settings.saveAudio)
         assertTrue(settings.autoTitle)
         assertEquals(VizStyle.WAVES, settings.viz)
+        assertEquals(1f, settings.micGain, 0.001f)
         assertFalse(settings.audioAsked)
     }
 
@@ -69,6 +70,7 @@ class SettingsRepositoryTest {
                 theme = ThemeMode.LIGHT,
                 palette = Palette.SUNSET,
                 liveText = false,
+                micGain = 1.5f,
                 audioAsked = true,
             )
         }
@@ -77,6 +79,7 @@ class SettingsRepositoryTest {
         assertEquals(ThemeMode.LIGHT, settings.theme)
         assertEquals(Palette.SUNSET, settings.palette)
         assertFalse(settings.liveText)
+        assertEquals(1.5f, settings.micGain, 0.001f)
         assertTrue(settings.audioAsked)
     }
 }

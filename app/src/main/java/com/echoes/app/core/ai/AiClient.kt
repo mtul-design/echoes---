@@ -30,7 +30,7 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
     ): AiModelsResult = withContext(Dispatchers.IO) {
         try {
             val type = when {
-                connection.isPolza() && kind == AiModelKind.SPEECH -> "?type=audio"
+                connection.isPolza() && kind == AiModelKind.SPEECH -> "?type=stt"
                 connection.isPolza() -> "?type=chat"
                 else -> ""
             }
@@ -57,7 +57,7 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                         val id = item.optString("id").trim()
                         if (id.isBlank()) continue
                         val modelType = item.optString("type").trim()
-                        if (modelType.isNotBlank() && !modelType.allowedFor(kind)) continue
+                        if (!connection.matchesKind(kind, id, modelType)) continue
                         val name = item.optString("display_name").trim()
                             .ifBlank { item.optString("name").trim() }
                             .ifBlank { id }
@@ -207,8 +207,32 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
 
     private fun String.allowedFor(kind: AiModelKind): Boolean = when (kind) {
         AiModelKind.TEXT -> this == "chat" || this == "model"
-        AiModelKind.SPEECH -> this == "audio" || this == "transcription" || this == "speech" || this == "model"
+        AiModelKind.SPEECH ->
+            this == "stt" || this == "audio" || this == "transcription" ||
+                this == "speech" || this == "model"
     }
+
+    private fun AiConnection.matchesKind(
+        kind: AiModelKind,
+        id: String,
+        type: String,
+    ): Boolean {
+        if (type.isNotBlank() && !type.allowedFor(kind)) return false
+        if (isPolza() || isAnthropic()) return true
+        val lower = id.lowercase()
+        return when (kind) {
+            AiModelKind.TEXT -> !lower.containsAny(
+                "whisper", "tts", "dall-e", "embedding", "moderation",
+            )
+
+            AiModelKind.SPEECH -> lower.containsAny(
+                "whisper", "transcribe", "stt", "asr",
+            )
+        }
+    }
+
+    private fun String.containsAny(vararg parts: String): Boolean =
+        parts.any { contains(it) }
 
     private fun friendlyHttpError(code: Int): String = when (code) {
         401, 403 -> "Ключ не подошёл или доступ запрещён."

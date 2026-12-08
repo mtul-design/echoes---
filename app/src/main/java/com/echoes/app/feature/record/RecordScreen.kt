@@ -97,6 +97,7 @@ import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralWords
 import com.echoes.app.ui.wordCount
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -117,6 +118,7 @@ fun RecordScreen(
     val level by controller.level.collectAsStateWithLifecycle()
     val createdAt by controller.createdAt.collectAsStateWithLifecycle()
     val transcribing by controller.transcribing.collectAsStateWithLifecycle()
+    val finishSheet by controller.finishSheet.collectAsStateWithLifecycle()
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
 
@@ -145,7 +147,10 @@ fun RecordScreen(
     fun begin() {
         if (started) return
         started = true
-        scope.launch { controller.start(settings.language, settings.micGain) }
+        scope.launch {
+            val current = container.settingsRepository.settings.first()
+            controller.start(current.language, current.micGain)
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -344,7 +349,7 @@ fun RecordScreen(
                 if (hasText) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Bottom,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         val preview = buildAnnotatedString {
                             if (fullText.isNotBlank()) append(fullText.takeLast(600))
@@ -365,6 +370,7 @@ fun RecordScreen(
                             overflow = TextOverflow.Clip,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(top = 10.dp)
                                 .fadeEdges()
                                 .clickable { textExpanded = true }
                                 .padding(vertical = 4.dp),
@@ -459,7 +465,7 @@ fun RecordScreen(
                 )
                 EchoPrimaryButton(
                     text = "Завершить",
-                    onClick = { scope.launch { controller.stop() } },
+                    onClick = controller::requestFinish,
                     modifier = Modifier.weight(1f),
                     enabled = canControl,
                     leadingIcon = Icons.Rounded.Stop,
@@ -616,15 +622,20 @@ fun RecordScreen(
         )
     }
 
-    if (state is RecordingState.Finished) {
+    if (finishSheet) {
         FinishSheet(
             createdAt = createdAt,
             durationMs = elapsed,
             segmentsText = fullText,
             transcribing = transcribing,
+            onContinue = {
+                val wasFinished = state is RecordingState.Finished
+                controller.cancelFinish()
+                if (wasFinished) onDone()
+            },
             onSave = {
                 scope.launch {
-                    val error = controller.save()
+                    val error = controller.saveFinished()
                     if (error != null) {
                         cloudError = error
                     } else {
@@ -652,6 +663,7 @@ private fun FinishSheet(
     durationMs: Long,
     segmentsText: String,
     transcribing: Boolean,
+    onContinue: () -> Unit,
     onSave: () -> Unit,
     onOverwrite: () -> Unit,
     onDelete: () -> Unit,
@@ -661,7 +673,7 @@ private fun FinishSheet(
     val previewScroll = rememberScrollState()
 
     ModalBottomSheet(
-        onDismissRequest = {},
+        onDismissRequest = { if (!transcribing) onContinue() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {

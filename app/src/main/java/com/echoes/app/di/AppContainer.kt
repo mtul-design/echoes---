@@ -49,4 +49,8 @@ class AppContainer(context: Context) {
         modelManager = VoskModelManager(appContext),
         scope = appScope,
     )
+
+    init {
+        recordingController.warmUp()
+    }
 }

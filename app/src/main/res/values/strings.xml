@@ -128,6 +128,8 @@
     <string name="stt_settings_hint">Подключите API распознавания речи (Whisper и совместимые). Без подключения работает встроенная модель.</string>
     <string name="stt_add_connection">Добавить API модели транскрибации</string>
     <string name="stt_no_connections">Встроенная модель работает всегда. Подключение добавит облачную расшифровку при сохранении.</string>
+    <string name="stt_use_text_api">Использовать API текстовой модели</string>
+    <string name="stt_use_text_api_hint">Ключ и адрес возьмутся из текстового API. Останется выбрать модель распознавания.</string>
     <string name="stt_transcribing">Расшифровываем…</string>
     <string name="stt_error_title">Облачная расшифровка</string>
     <string name="ai_key_label">API-ключ Polza AI</string>
@@ -144,6 +146,7 @@
     <string name="ai_base_url">Ссылка (Base URL)</string>
     <string name="ai_api_key">API-ключ</string>
     <string name="ai_key_keep_hint">Оставьте пустым, чтобы сохранить текущий ключ</string>
+    <string name="ai_key_saved_mask">Ключ сохранён: %1$s. Оставьте поле пустым, чтобы не менять.</string>
     <string name="ai_model">Модель</string>
     <string name="ai_presets">Пресеты моделей</string>
     <string name="ai_key_missing">Ключ не задан</string>
@@ -156,4 +159,6 @@
     <string name="ai_load_models">Загрузить список моделей</string>
     <string name="ai_available_count">Доступно %1$d моделей</string>
     <string name="ai_search">Поиск по названию или ID</string>
+    <string name="ai_models_capped">Показаны первые 30. Уточните поиск, чтобы найти остальные.</string>
+    <string name="ai_models_catalog_hint">Polza отдаёт общий каталог. Доступность зависит от баланса и настроек ключа, поэтому начните с пресета или поиска.</string>
 </resources>

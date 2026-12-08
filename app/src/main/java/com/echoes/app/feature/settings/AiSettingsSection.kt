@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -64,6 +66,7 @@ fun AiSettingsSection(
     viewModel: SettingsViewModel,
     aiSettings: AiSettings,
     speech: Boolean,
+    textSettings: AiSettings? = null,
 ) {
     var expandedId by remember { mutableStateOf(aiSettings.selected?.id) }
     var editorOpen by remember { mutableStateOf(false) }
@@ -140,6 +143,50 @@ fun AiSettingsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp),
             )
+            val textConnection = textSettings?.selected
+            if (
+                speech &&
+                textConnection != null &&
+                textConnection.apiKey.isNotBlank() &&
+                !textConnection.baseUrl.contains("anthropic.com", ignoreCase = true)
+            ) {
+                GlassSurface(
+                    onClick = {
+                        viewModel.addSpeechConnection(
+                            name = "${textConnection.name} · STT",
+                            baseUrl = textConnection.baseUrl,
+                            apiKey = textConnection.apiKey,
+                            model = defaultSpeechModel(textConnection.baseUrl),
+                        )
+                    },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.Link,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            text = stringResource(R.string.stt_use_text_api),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.stt_use_text_api_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         } else {
             aiSettings.connections.forEach { connection ->
                 AiConnectionCard(
@@ -437,7 +484,27 @@ private fun AiConnectionEditorSheet(
                 label = { Text(stringResource(R.string.ai_api_key)) },
                 placeholder = {
                     if (target?.apiKey?.isNotBlank() == true) {
-                        Text(stringResource(R.string.ai_key_keep_hint))
+                        Text("••••••••••••")
+                    }
+                },
+                supportingText = {
+                    if (target?.apiKey?.isNotBlank() == true) {
+                        Text(
+                            stringResource(
+                                R.string.ai_key_saved_mask,
+                                maskKey(target.apiKey),
+                            ),
+                        )
+                    }
+                },
+                trailingIcon = {
+                    if (target?.apiKey?.isNotBlank() == true) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(17.dp),
+                        )
                     }
                 },
                 singleLine = true,
@@ -481,6 +548,14 @@ private fun AiConnectionEditorSheet(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (baseUrl.contains("polza.ai", ignoreCase = true)) {
+                        Text(
+                            text = stringResource(R.string.ai_models_catalog_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -495,8 +570,9 @@ private fun AiConnectionEditorSheet(
                             it.id.contains(query, ignoreCase = true) ||
                             it.name.contains(query, ignoreCase = true)
                     }
+                    val visible = if (query.isBlank()) filtered.take(30) else filtered
                     LazyColumn(modifier = Modifier.height(220.dp)) {
-                        items(filtered, key = { it.id }) { aiModel ->
+                        items(visible, key = { it.id }) { aiModel ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -538,6 +614,13 @@ private fun AiConnectionEditorSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp),
                         )
+                    } else if (query.isBlank() && filtered.size > visible.size) {
+                        Text(
+                            text = stringResource(R.string.ai_models_capped),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
                     }
                 }
             }
@@ -565,6 +648,15 @@ private data class ProviderPreset(
     val baseUrl: String,
     val model: String,
 )
+
+private fun defaultSpeechModel(baseUrl: String): String = when {
+    baseUrl.contains("polza.ai", ignoreCase = true) -> "openai/whisper-large-v3-turbo"
+    baseUrl.contains("groq.com", ignoreCase = true) -> "whisper-large-v3-turbo"
+    else -> "whisper-1"
+}
+
+private fun maskKey(key: String): String =
+    if (key.length <= 10) "••••••••" else key.take(4) + "••••••••" + key.takeLast(4)
 
 private val TEXT_PRESETS = listOf(
     ProviderPreset("Polza AI", "Polza AI", "https://polza.ai/api/v1", "openai/gpt-4o"),

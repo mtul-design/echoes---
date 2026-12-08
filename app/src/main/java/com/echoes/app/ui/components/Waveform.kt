@@ -43,8 +43,13 @@ fun Waveform(
     val accent2 = MaterialTheme.colorScheme.secondary
 
     Canvas(modifier) {
-        val visual = if (active) (level * 5f).coerceIn(0.04f, 1f) else 0.035f
-        val lv = visual.pow(0.7f)
+        val visual = if (active) {
+            (0.15f + level * 9f).coerceIn(0.15f, 1f)
+        } else {
+            0.035f
+        }
+        val pulse = 0.88f + 0.12f * sin(seconds * 2.3f)
+        val lv = visual.pow(0.65f) * pulse
         when (viz) {
             VizStyle.WAVES -> drawWaves(lv, seconds, accent, accent2)
             VizStyle.SPECTRUM -> drawSpectrum(lv, seconds, accent, accent2)
@@ -71,7 +76,7 @@ private fun DrawScope.drawWaves(
         val off = -1f + 2f * index / (count - 1)
         val edge = abs(off)
         val ampF = 0.3f + 0.7f * (1f - edge).pow(1.6f)
-        val amplitude = 30f * scale * ampF * lv + 0.7f
+        val amplitude = 38f * scale * ampF * lv + 0.7f
         val phase = index * 0.14f
         val path = Path()
         var x = 0f
@@ -125,7 +130,7 @@ private fun DrawScope.drawSpectrum(
     val height = size.height
     val scale = height / 150f
     val centerY = height / 2f
-    val level = lv.coerceAtLeast(0.08f)
+    val level = lv.coerceAtLeast(0.2f)
     val count = 58
     val pad = 26f * scale
     val gap = (width - pad * 2) / (count - 1)
