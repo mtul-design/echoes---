@@ -69,7 +69,9 @@ import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.ThemeMode
+import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.model.VizStyle
+import com.echoes.app.core.transcription.gigaam.GigaAmModelManager
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -87,9 +89,9 @@ fun SettingsScreen(
     aiModelsRepository: AiModelsRepository,
     speechSettingsRepository: AiSettingsRepository,
     speechModelsRepository: AiModelsRepository,
+    modelManager: GigaAmModelManager,
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
-    onOpenSpike: (() -> Unit)?,
 ) {
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
@@ -259,12 +261,36 @@ fun SettingsScreen(
                     AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
                 }
                 item {
-                    AiSettingsSection(
-                        viewModel = viewModel,
-                        aiSettings = speechSettings,
-                        speech = true,
-                        textSettings = aiSettings,
+                    SectionTitle(stringResource(R.string.transcription_model_title))
+                    SegmentedControl(
+                        options = listOf(
+                            TranscriptionMode.BUILT_IN to stringResource(R.string.transcription_builtin),
+                            TranscriptionMode.API to stringResource(R.string.transcription_api),
+                        ),
+                        selected = settings.transcriptionMode,
+                        onSelected = viewModel::setTranscriptionMode,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    Text(
+                        text = stringResource(R.string.transcription_mode_caption),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 9.dp),
+                    )
+                    if (settings.transcriptionMode == TranscriptionMode.BUILT_IN) {
+                        BuiltInModelSection(modelManager)
+                    }
+                }
+                if (settings.transcriptionMode == TranscriptionMode.API) {
+                    item {
+                        AiSettingsSection(
+                            viewModel = viewModel,
+                            aiSettings = speechSettings,
+                            speech = true,
+                            textSettings = aiSettings,
+                            showHeader = false,
+                        )
+                    }
                 }
                 item {
                     SectionTitle(stringResource(R.string.data_section))
@@ -278,17 +304,6 @@ fun SettingsScreen(
                         title = stringResource(R.string.clear_history),
                         onClick = { clearConfirm = true },
                     )
-                }
-
-                if (BuildConfig.DEBUG && onOpenSpike != null) {
-                    item {
-                        SectionTitle("Debug")
-                        DataRow(
-                            icon = Icons.Rounded.Mic,
-                            title = stringResource(R.string.debug_asr),
-                            onClick = onOpenSpike,
-                        )
-                    }
                 }
 
                 item {
@@ -347,6 +362,81 @@ private fun formatGain(gain: Float): String = when {
     gain > 1.001f -> "+${((gain - 1f) * 100).roundToInt()}%"
     gain < 0.999f -> "−${((1f - gain) * 100).roundToInt()}%"
     else -> "0%"
+}
+
+@Composable
+private fun BuiltInModelSection(modelManager: GigaAmModelManager) {
+    val state by modelManager.state.collectAsStateWithLifecycle()
+    GlassSurface(
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.gigaam_title),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.gigaam_subtitle),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        when {
+            state.ready -> {
+                Text(
+                    text = stringResource(R.string.gigaam_ready),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            state.downloading -> {
+                LinearProgressIndicator(
+                    progress = { state.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.gigaam_downloading,
+                        (state.progress * 100).roundToInt(),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+
+            else -> {
+                Text(
+                    text = state.error ?: stringResource(R.string.gigaam_download_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (state.error != null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                TextButton(
+                    onClick = modelManager::startDownload,
+                    modifier = Modifier.padding(top = 2.dp),
+                ) {
+                    Text(
+                        stringResource(
+                            if (state.error != null) R.string.gigaam_retry else R.string.gigaam_download,
+                        ),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

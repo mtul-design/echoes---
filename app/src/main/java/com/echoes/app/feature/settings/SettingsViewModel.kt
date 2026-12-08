@@ -15,6 +15,7 @@ import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.ThemeMode
+import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.model.VizStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -92,6 +93,9 @@ class SettingsViewModel(
     fun setAutoTitle(enabled: Boolean) = update { it.copy(autoTitle = enabled) }
 
     fun setViz(viz: VizStyle) = update { it.copy(viz = viz) }
+
+    fun setTranscriptionMode(mode: TranscriptionMode) =
+        update { it.copy(transcriptionMode = mode) }
 
     fun setMicGain(gain: Float) = update { it.copy(micGain = gain.coerceIn(0.5f, 1.5f)) }
 

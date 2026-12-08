@@ -67,6 +67,7 @@ fun AiSettingsSection(
     aiSettings: AiSettings,
     speech: Boolean,
     textSettings: AiSettings? = null,
+    showHeader: Boolean = true,
 ) {
     var expandedId by remember { mutableStateOf(aiSettings.selected?.id) }
     var editorOpen by remember { mutableStateOf(false) }
@@ -87,18 +88,20 @@ fun AiSettingsSection(
             .fillMaxWidth()
             .padding(top = 22.dp),
     ) {
-        Text(
-            text = stringResource(if (speech) R.string.stt_settings_title else R.string.ai_settings_title),
-            style = MaterialTheme.typography.labelLarge,
-            letterSpacing = 1.2.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(if (speech) R.string.stt_settings_hint else R.string.ai_settings_hint),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        if (showHeader) {
+            Text(
+                text = stringResource(if (speech) R.string.stt_settings_title else R.string.ai_settings_title),
+                style = MaterialTheme.typography.labelLarge,
+                letterSpacing = 1.2.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(if (speech) R.string.stt_settings_hint else R.string.ai_settings_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
 
         GlassSurface(
             onClick = { openEditor(null) },

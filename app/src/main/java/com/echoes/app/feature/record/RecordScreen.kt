@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.echoes.app.R
 import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.model.Settings
+import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.di.AppContainer
 import com.echoes.app.ui.components.EchoGhostButton
 import com.echoes.app.ui.components.EchoPrimaryButton
@@ -124,12 +125,11 @@ fun RecordScreen(
     val transcribing by controller.transcribing.collectAsStateWithLifecycle()
     val sttProgress by controller.sttProgress.collectAsStateWithLifecycle()
     val finishSheet by controller.finishSheet.collectAsStateWithLifecycle()
-    val cloudTranscription = remember {
-        container.speechSettingsRepository.read().isConfigured
-    }
-    val previewScroll = rememberScrollState()
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
+    val cloudTranscription = settings.transcriptionMode == TranscriptionMode.API &&
+        remember { container.speechSettingsRepository.read().isConfigured }
+    val previewScroll = rememberScrollState()
 
     val scope = rememberCoroutineScope()
     var started by rememberSaveable { mutableStateOf(false) }
@@ -158,7 +158,11 @@ fun RecordScreen(
         started = true
         scope.launch {
             val current = container.settingsRepository.settings.first()
-            controller.start(current.language, current.micGain)
+            controller.start(
+                language = current.language,
+                micGain = current.micGain,
+                useLocalModel = current.transcriptionMode == TranscriptionMode.BUILT_IN,
+            )
         }
     }
 
@@ -702,7 +706,13 @@ fun RecordScreen(
                 }
             },
             onOverwrite = {
-                scope.launch { controller.overwrite(settings.language, settings.micGain) }
+                scope.launch {
+                    controller.overwrite(
+                        settings.language,
+                        settings.micGain,
+                        settings.transcriptionMode == TranscriptionMode.BUILT_IN,
+                    )
+                }
             },
             onDelete = {
                 scope.launch {

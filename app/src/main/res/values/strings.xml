@@ -89,7 +89,7 @@
 
     <string name="status_draft">Черновик</string>
     <string name="status_refining">Уточняем</string>
-    <string name="status_final">Whisper</string>
+    <string name="status_final">Готово</string>
     <string name="status_draft_only">Черновик</string>
     <string name="history_search">Поиск по названию и тексту</string>
     <string name="history_sort">Сортировка</string>
@@ -138,6 +138,17 @@
     <string name="ai_no_models_found">Ничего не найдено</string>
     <string name="stt_settings_title">Модель транскрибации</string>
     <string name="stt_settings_hint">Подключите API распознавания речи (Whisper и совместимые). Без подключения работает встроенная модель.</string>
+    <string name="transcription_model_title">Модель транскрибации</string>
+    <string name="transcription_builtin">Встроенная</string>
+    <string name="transcription_api">По API</string>
+    <string name="transcription_mode_caption">Встроенная — GigaAM-v3, офлайн после загрузки. По API — выбранное облако.</string>
+    <string name="gigaam_title">GigaAM-v3 · 215 МБ</string>
+    <string name="gigaam_subtitle">Русская модель Sber. Работает полностью на устройстве.</string>
+    <string name="gigaam_ready">Готова · работает офлайн</string>
+    <string name="gigaam_downloading">Скачиваем модель… %1$d%%</string>
+    <string name="gigaam_download_hint">Скачается один раз, дальше всё офлайн.</string>
+    <string name="gigaam_download">Скачать модель</string>
+    <string name="gigaam_retry">Повторить</string>
     <string name="stt_add_connection">Добавить API модели транскрибации</string>
     <string name="stt_no_connections">Встроенная модель работает всегда. Подключение добавит облачную расшифровку при сохранении.</string>
     <string name="stt_use_text_api">Использовать API текстовой модели</string>

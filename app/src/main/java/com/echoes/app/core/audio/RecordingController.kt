@@ -10,8 +10,10 @@ import com.echoes.app.core.model.Segment
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.Transcript
-import com.echoes.app.core.transcription.vosk.VoskModelManager
-import com.echoes.app.core.transcription.vosk.VoskStreamingTranscriber
+import com.echoes.app.core.model.TranscriptionMode
+import com.echoes.app.core.transcription.gigaam.GigaAmFileTranscriber
+import com.echoes.app.core.transcription.gigaam.GigaAmModelManager
+import com.echoes.app.core.transcription.gigaam.GigaAmStreamingTranscriber
 import com.echoes.app.service.RecordingService
 import com.echoes.app.ui.autoTitle
 import com.echoes.app.ui.formatDate
@@ -25,10 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
-import org.vosk.Model
 import java.io.File
 import java.util.UUID
 
@@ -38,7 +36,7 @@ class RecordingController(
     private val settingsRepository: SettingsRepository,
     private val speechRepository: AiSettingsRepository,
     private val sttClient: SttClient,
-    private val modelManager: VoskModelManager,
+    private val modelManager: GigaAmModelManager,
     private val scope: CoroutineScope,
 ) {
     private val engine = RecordingEngine(scope = scope)
@@ -70,13 +68,15 @@ class RecordingController(
     private val _createdAt = MutableStateFlow(0L)
     val createdAt: StateFlow<Long> = _createdAt.asStateFlow()
 
-    private var model: Model? = null
     private var draftTranscript: Transcript? = null
     private var audioFile: File? = null
     private var persistJob: Job? = null
-    private val modelMutex = Mutex()
 
-    suspend fun start(language: String, micGain: Float = 1f) {
+    suspend fun start(
+        language: String,
+        micGain: Float = 1f,
+        useLocalModel: Boolean = true,
+    ) {
         if (engine.state.value == RecordingState.Recording || engine.state.value == RecordingState.Paused) return
         _error.value = null
         _preparing.value = true
@@ -87,8 +87,8 @@ class RecordingController(
             id = "$id-t1",
             sessionId = id,
             revision = 1,
-            engineId = "vosk-small-ru",
-            modelId = VoskModelManager.MODEL_NAME,
+            engineId = "gigaam-v3",
+            modelId = "gigaam-v3-e2e-ctc-int8",
             language = language,
             createdAt = now,
             status = SessionStatus.DRAFT,
@@ -113,8 +113,12 @@ class RecordingController(
         try {
             sessionRepository.createDraft(session, transcript, emptyList())
             RecordingService.start(context)
-            val loadedModel = ensureModel()
-            val transcriber = VoskStreamingTranscriber(loadedModel)
+            val transcriber = if (useLocalModel) {
+                val modelDir = modelManager.ensureModel()
+                GigaAmStreamingTranscriber(modelDir, scope)
+            } else {
+                null
+            }
             engine.start(file, language, transcriber, transcript.id, micGain)
             _preparing.value = false
             startPersistence()
@@ -147,19 +151,17 @@ class RecordingController(
         if (engine.state.value == RecordingState.Paused) engine.resume()
     }
 
-    fun warmUp() {
-        scope.launch {
-            runCatching { ensureModel() }
-        }
-    }
-
     suspend fun stop() {
         persistJob?.cancel()
         persistJob = null
         _preparing.value = false
+        _transcribing.value = true
+        _sttProgress.value = "Расшифровываем локально…"
         val result = engine.stop()
         persistDraft(result.durationMs, result.segments, result.audioFile)
         RecordingService.stop(context)
+        _transcribing.value = false
+        _sttProgress.value = null
         _finishSheet.value = true
     }
 
@@ -177,7 +179,12 @@ class RecordingController(
         var cloudError: String? = null
         var finalText = localText
 
-        if (connection != null && connection.apiKey.isNotBlank() && audio?.exists() == true) {
+        if (
+            settings.transcriptionMode == TranscriptionMode.API &&
+            connection != null &&
+            connection.apiKey.isNotBlank() &&
+            audio?.exists() == true
+        ) {
             _transcribing.value = true
             val tempUpload = File(audio.parentFile, "${audio.nameWithoutExtension}_16k.wav")
             val uploadBase = if (Wav16kExporter.export(audio, tempUpload)) {
@@ -230,7 +237,7 @@ class RecordingController(
                         )
                     }
                 } else {
-                    sessionRepository.markDraftOnly(id, "Черновик · локально")
+                    saveLocalFinal(id, localText)
                 }
             } finally {
                 _transcribing.value = false
@@ -239,7 +246,18 @@ class RecordingController(
                 chunks.forEach { chunk -> if (chunk != audio) chunk.delete() }
             }
         } else {
-            sessionRepository.markDraftOnly(id, "Черновик · локально")
+            finalText = if (localText.isNotBlank() && modelManager.isReady() && audio != null) {
+                _transcribing.value = true
+                try {
+                    localFinalText(audio, localText)
+                } finally {
+                    _transcribing.value = false
+                    _sttProgress.value = null
+                }
+            } else {
+                localText
+            }
+            saveLocalFinal(id, finalText)
         }
 
         val title = if (settings.autoTitle) autoTitle(finalText) else null
@@ -267,16 +285,51 @@ class RecordingController(
         reset()
     }
 
-    suspend fun overwrite(language: String, micGain: Float) {
+    suspend fun overwrite(language: String, micGain: Float, useLocalModel: Boolean) {
         discard()
-        start(language, micGain)
+        start(language, micGain, useLocalModel)
     }
 
-    private suspend fun ensureModel(): Model = modelMutex.withLock {
-        model ?: withContext(Dispatchers.IO) {
-            val directory = modelManager.ensureModel { }
-            Model(directory.absolutePath).also { model = it }
+    private suspend fun localFinalText(audio: File, fallback: String): String {
+        val temp = File(audio.parentFile, "${audio.nameWithoutExtension}_final16k.wav")
+        return try {
+            if (!Wav16kExporter.export(audio, temp)) {
+                fallback
+            } else {
+                GigaAmFileTranscriber.transcribe(modelManager.modelDir, temp) { done, total ->
+                    _sttProgress.value = "Уточняем локально $done/$total…"
+                }.ifBlank { fallback }
+            }
+        } catch (error: Throwable) {
+            fallback
+        } finally {
+            temp.delete()
         }
+    }
+
+    private suspend fun saveLocalFinal(id: String, text: String) {
+        val transcript = draftTranscript
+        if (text.isBlank() || transcript == null) {
+            sessionRepository.markDraftOnly(id, "Черновик · локально")
+            return
+        }
+        val durationMs = engine.elapsedMs.value
+        sessionRepository.saveFinal(
+            sessionId = id,
+            finalTranscript = transcript.copy(
+                engineId = "GigaAM · локально",
+                modelId = "gigaam-v3-e2e-ctc-int8",
+            ),
+            segments = listOf(
+                Segment(
+                    id = "${transcript.id}-final",
+                    transcriptId = transcript.id,
+                    startMs = 0,
+                    endMs = durationMs,
+                    text = text,
+                ),
+            ),
+        )
     }
 
     private fun startPersistence() {

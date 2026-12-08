@@ -35,6 +35,11 @@ enum class VizStyle {
     SPECTRUM,
 }
 
+enum class TranscriptionMode {
+    BUILT_IN,
+    API,
+}
+
 data class Settings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val palette: Palette = Palette.LAVENDER,
@@ -44,6 +49,7 @@ data class Settings(
     val autoTitle: Boolean = true,
     val viz: VizStyle = VizStyle.WAVES,
     val micGain: Float = 1f,
+    val transcriptionMode: TranscriptionMode = TranscriptionMode.BUILT_IN,
     val audioAsked: Boolean = false,
 )
 

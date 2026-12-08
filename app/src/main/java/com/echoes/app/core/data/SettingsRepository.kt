@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.ThemeMode
+import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.model.VizStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -47,6 +48,8 @@ class DataStoreSettingsRepository(
         autoTitle = this[Keys.autoTitle] ?: true,
         viz = this[Keys.viz].toEnum(VizStyle.WAVES),
         micGain = this[Keys.micGain] ?: 1f,
+        transcriptionMode = this[Keys.transcriptionMode]
+            .toEnum(TranscriptionMode.BUILT_IN),
         audioAsked = this[Keys.audioAsked] ?: false,
     )
 
@@ -59,6 +62,7 @@ class DataStoreSettingsRepository(
         this[Keys.autoTitle] = settings.autoTitle
         this[Keys.viz] = settings.viz.name
         this[Keys.micGain] = settings.micGain
+        this[Keys.transcriptionMode] = settings.transcriptionMode.name
         this[Keys.audioAsked] = settings.audioAsked
     }
 
@@ -71,6 +75,7 @@ class DataStoreSettingsRepository(
         val autoTitle = booleanPreferencesKey("auto_title")
         val viz = stringPreferencesKey("viz")
         val micGain = floatPreferencesKey("mic_gain")
+        val transcriptionMode = stringPreferencesKey("transcription_mode")
         val audioAsked = booleanPreferencesKey("audio_asked")
     }
 }

@@ -17,6 +17,10 @@ android {
         versionCode = 2
         versionName = "1.0.0"
 
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -85,7 +89,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.haze)
-    implementation(libs.vosk.android)
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

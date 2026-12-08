@@ -15,7 +15,6 @@ import com.echoes.app.feature.home.HomeScreen
 import com.echoes.app.feature.record.RecordScreen
 import com.echoes.app.feature.settings.SettingsScreen
 import com.echoes.app.feature.trash.TrashScreen
-import com.echoes.app.spike.AsrSpikeScreen
 
 private object Routes {
     const val HOME = "home"
@@ -24,7 +23,6 @@ private object Routes {
     const val TRASH = "trash"
     const val RECORD = "record"
     const val DETAIL = "detail/{sessionId}"
-    const val SPIKE = "spike"
 
     fun detail(sessionId: String) = "detail/$sessionId"
 }
@@ -74,13 +72,9 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 aiModelsRepository = container.aiClient,
                 speechSettingsRepository = container.speechSettingsRepository,
                 speechModelsRepository = container.aiClient,
+                modelManager = container.gigaAmModelManager,
                 onBack = { navController.popBackStack() },
                 onOpenTrash = { navController.navigate(Routes.TRASH) },
-                onOpenSpike = if (BuildConfig.DEBUG) {
-                    { navController.navigate(Routes.SPIKE) }
-                } else {
-                    null
-                },
             )
         }
 
@@ -102,12 +96,6 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 sessionId = entry.arguments?.getString("sessionId").orEmpty(),
                 onBack = { navController.popBackStack() },
             )
-        }
-
-        if (BuildConfig.DEBUG) {
-            composable(Routes.SPIKE) {
-                AsrSpikeScreen(onBack = { navController.popBackStack() })
-            }
         }
     }
 }
