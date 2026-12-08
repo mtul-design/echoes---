@@ -4,7 +4,8 @@
 
 - ECHOES — Android-диктофон с живой транскрибацией, историей, саммари и экспортом.
 - HTML-прототип утверждён 08.12.2026; текущий этап — Android MVP.
-- Приватный репозиторий: https://github.com/mtul-design/echoes.
+- Репозиторий: https://github.com/mtul-design/echoes--- (переименован из `echoes`,
+  старый URL редиректит). Сейчас публичный — если нужен приватный, вернуть в настройках GitHub.
 - PR не открывать: только коммиты в ветки.
 - Рабочая ветка: `feat/android-mvp`; `main` — база.
 
@@ -88,7 +89,7 @@
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
 - GigaAM-модель на устройстве: `filesDir/models/gigaam-v3/model.int8.onnx` + `tokens.txt`
 - sherpa-onnx: `app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
-- Release: https://github.com/mtul-design/echoes/releases/tag/v1.1.0
+- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.1.0
   (asset `ECHOES-1.1.0-debug.apk`, SHA-256 `6DB35B15…`; обновлять при изменениях)
 - Room schema: `app/schemas/com.echoes.app.core.data.db.EchoesDatabase/1.json`
 - Third-party: `docs/third-party.md`
