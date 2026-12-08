@@ -487,8 +487,8 @@ private fun AiConnectionEditorSheet(
                         Text("••••••••••••")
                     }
                 },
-                supportingText = {
-                    if (target?.apiKey?.isNotBlank() == true) {
+                supportingText = if (target?.apiKey?.isNotBlank() == true) {
+                    {
                         Text(
                             stringResource(
                                 R.string.ai_key_saved_mask,
@@ -496,9 +496,11 @@ private fun AiConnectionEditorSheet(
                             ),
                         )
                     }
+                } else {
+                    null
                 },
-                trailingIcon = {
-                    if (target?.apiKey?.isNotBlank() == true) {
+                trailingIcon = if (target?.apiKey?.isNotBlank() == true) {
+                    {
                         Icon(
                             imageVector = Icons.Rounded.Lock,
                             contentDescription = null,
@@ -506,6 +508,8 @@ private fun AiConnectionEditorSheet(
                             modifier = Modifier.size(17.dp),
                         )
                     }
+                } else {
+                    null
                 },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),

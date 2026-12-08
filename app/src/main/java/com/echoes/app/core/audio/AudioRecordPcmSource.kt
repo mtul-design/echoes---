@@ -13,6 +13,8 @@ class AudioRecordPcmSource(
 
     @SuppressLint("MissingPermission")
     override fun start() {
+        runCatching { record?.release() }
+        record = null
         val minBuffer = AudioRecord.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_IN_MONO,
