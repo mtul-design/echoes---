@@ -483,6 +483,7 @@ html[data-theme=dark] .fmt-row button.on{color:var(--accent2)}
 html[data-theme=dark] .cloud-hint{color:var(--accent2)}
 
 .rec-textzone{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.rec-textzone.has-text{justify-content:center}
 .rec-preview{
   flex:0 1 auto;max-height:200px;overflow-y:auto;overscroll-behavior:contain;
   padding:10px 2px 4px;scroll-behavior:smooth;scrollbar-width:none;

@@ -45,7 +45,7 @@ function plural(n, a, b, c) { const n10 = n % 10, n100 = n % 100; if (n10 === 1 
 const SETTINGS_KEY = 'echoes.settings.v2';
 
 const S = {
-  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false, sttMode: 'builtin' }, LS.get(SETTINGS_KEY, {})),
+  settings: Object.assign({ theme: 'system', palette: 'lavender', lang: 'auto', saveAudio: true, autoTitle: true, liveText: true, viz: 'waves', micGain: 1, audioAsked: false, sttMode: 'builtin', sttModel: 'gigaam-v3', prompts: { summary: '', highlights: '', normalize: '' }, modelsReady: { 'gigaam-v3': true, 'whisper-tiny': false, 'whisper-base': false } }, LS.get(SETTINGS_KEY, {})),
   records: LS.get('echoes.records', null),
   draft: LS.get('echoes.draft', null),
   hasOwn: LS.get('echoes.hasOwn', false),

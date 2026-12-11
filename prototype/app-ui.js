@@ -182,6 +182,8 @@ function openRecMenu() {
     '<div class="grab"></div>' +
     '<div class="sheet-head"><div class="st">Запись ' + fmtDur(currentElapsed() / 1000) + '</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
     '<div style="margin-top:10px">' +
+      '<div class="setting"><div class="txt"><div class="s-title">Сохранять аудио</div><div class="s-sub">Дорожка рядом с транскрибацией</div></div>' +
+        '<button class="switch ' + (S.settings.saveAudio ? 'on' : '') + '" data-act="toggle-audio"></button></div>' +
       '<button class="rowbtn" data-act="minimize">' + svg('back', 17) + 'Свернуть<span class="val">в фон</span></button>' +
       '<button class="rowbtn danger" data-act="discard">' + svg('trash', 17) + 'Удалить запись</button>' +
     '</div>'
@@ -355,7 +357,8 @@ function renderDetail() {
         '<div class="track" data-act="seek"><div class="fill" id="audioFill" style="width:' + (S.audio.id === r.id ? (r.duration ? S.audio.t / r.duration * 100 : 0) : 0) + '%"></div>' +
           '<div class="knob" id="audioKnob" style="left:' + (S.audio.id === r.id ? (r.duration ? S.audio.t / r.duration * 100 : 0) : 0) + '%"></div></div>' +
         '<div class="ptime"><span id="audioCur">' + fmtDur(S.audio.id === r.id ? S.audio.t : 0) + '</span> / ' + fmtDur(r.duration) + '</div>' +
-      '</div>'
+      '</div>' +
+      '<button class="link" style="margin-top:2px" data-act="delete-audio">Удалить аудио</button>'
       : '') +
     '<div class="actions">' +
       '<button class="act" data-act="copy" data-id="' + r.id + '">' + svg('copy', 19) + '<span>Копировать</span></button>' +
@@ -375,10 +378,18 @@ function aiHTML(r) {
   if (r.status === 'DRAFT_ONLY') {
     out += '<div class="ai-warn">Текст не проверен — возможны неточности</div>';
   }
+  if (r.summary) {
+    out += '<div class="sec-head"><span>Саммари</span></div><div class="full-text">' + esc(r.summary) + '</div>';
+  }
+  if (r.highlights) {
+    out += '<div class="sec-head"><span>Главное</span></div><div class="full-text">' + esc(aiText(r, 'highlights')) + '</div>';
+  }
   out += '<div class="ai-row">' +
     '<button class="ai-btn" data-act="ai" data-kind="summary" data-id="' + r.id + '">' + svg('sparkles', 17) + '<span>Саммари</span></button>' +
     '<button class="ai-btn" data-act="ai" data-kind="highlights" data-id="' + r.id + '">' + svg('list', 17) + '<span>Главное</span></button>' +
-  '</div>';
+  '</div>' +
+  '<button class="ai-btn" style="width:100%;margin-top:8px" data-act="ai" data-kind="normalize" data-id="' + r.id + '">' +
+    svg('check', 17) + '<span>Нормализовать текст</span></button>';
   return out + '</div>';
 }
 
@@ -389,10 +400,11 @@ function skeleton(cap) {
 let aiResultState = null;
 
 function aiPrompt(kind, text) {
-  return (kind === 'summary'
-    ? 'Сделай краткое саммари этой транскрибации. Сохрани основной смысл и факты, не добавляй ничего от себя.'
-    : 'Выдели главное из этой транскрибации: ключевые мысли и задачи. Не добавляй факты, которых нет в тексте.') +
-    '\n\nТранскрибация:\n' + text;
+  const custom = S.settings.prompts && S.settings.prompts[kind];
+  const p = custom || PROMPT_DEFAULTS[kind];
+  return p.indexOf('{transcript}') >= 0
+    ? p.replace('{transcript}', text)
+    : p + '\n\nТранскрибация:\n' + text;
 }
 
 function openAiHandoff(kind, r) {
@@ -424,14 +436,26 @@ function openAiResult(kind, r) {
       return;
     }
     aiResultState.loading = false;
-    aiResultState.text = kind === 'summary' ? summarize(r.text) : aiText({ highlights: extractHighlights(r.text) }, 'highlights');
+    aiResultState.text = kind === 'summary'
+      ? summarize(r.text)
+      : kind === 'highlights'
+        ? aiText({ highlights: extractHighlights(r.text) }, 'highlights')
+        : normalizeText(r.text);
     renderAiResult();
   }, 1200);
 }
 
+function normalizeText(t) {
+  return String(t)
+    .replace(/\b(ну|вот|как бы|значит|короче|типа|это самое)\b[,\s]*/gi, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.!?…])/g, '$1')
+    .trim();
+}
+
 function renderAiResult() {
   const st = aiResultState; if (!st) return;
-  const title = st.kind === 'summary' ? 'Саммари' : 'Главное';
+  const title = st.kind === 'summary' ? 'Саммари' : st.kind === 'highlights' ? 'Главное' : 'Нормализация';
   let body;
   if (st.loading) {
     body = '<div class="skel"><div class="cap">' + svg('sparkles', 14) + 'Считаем…</div><div class="line"></div><div class="line"></div><div class="line"></div></div>';
@@ -444,7 +468,11 @@ function renderAiResult() {
     '<div class="grab"></div>' +
     '<div class="sheet-head"><div class="st">' + title + '</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
     body +
-    (st.loading ? '' : '<button class="btn ghost" data-act="ai-copy-result">Скопировать ответ</button>' +
+    (st.loading ? '' :
+      (st.kind === 'normalize'
+        ? '<button class="btn primary" data-act="ai-apply">Применить к тексту</button>'
+        : '<button class="btn primary" data-act="ai-save-insight">Сохранить в записи</button>') +
+      '<button class="btn ghost" data-act="ai-copy-result">Скопировать ответ</button>' +
       '<button class="btn ghost" data-act="ai-retry">Повторить</button>') +
     '<button class="link" data-act="ai-handoff">Открыть в AI-приложении</button>'
   );
@@ -723,6 +751,57 @@ function docxBytes(r) {
 }
 
 /* ---------- AI connections ---------- */
+const LOCAL_MODELS = [
+  { id: 'gigaam-v3', name: 'GigaAM-v3', mb: 215, note: 'Русская модель Sber · лучшее качество', live: true },
+  { id: 'whisper-tiny', name: 'Whisper tiny', mb: 104, note: 'Быстрая и мультиязычная · без живого текста', live: false },
+  { id: 'whisper-base', name: 'Whisper base', mb: 161, note: 'Точнее tiny, но медленнее · без живого текста', live: false }
+];
+
+const PROMPTS = [
+  { key: 'summary', title: 'Саммари' },
+  { key: 'highlights', title: 'Главное' },
+  { key: 'normalize', title: 'Нормализация текста' }
+];
+
+const PROMPT_DEFAULTS = {
+  summary: 'Сделай краткое саммари этой транскрибации. Сохрани основной смысл и факты, не добавляй ничего от себя.\n\nТранскрибация:\n{transcript}',
+  highlights: 'Выдели главное из этой транскрибации: ключевые мысли и задачи. Не добавляй факты, которых нет в тексте.\n\nТранскрибация:\n{transcript}',
+  normalize: 'Исправь текст распознавания речи: убери повторы и слова-паразиты, восстанови пунктуацию. Верни только исправленный текст.\n\nТекст:\n{transcript}'
+};
+
+let promptDraft = null;
+
+function localModel(id) { return LOCAL_MODELS.find(function (m) { return m.id === id; }) || LOCAL_MODELS[0]; }
+
+function openPromptEditor(key) {
+  const meta = PROMPTS.find(function (p) { return p.key === key; }) || PROMPTS[0];
+  const value = (S.settings.prompts && S.settings.prompts[key]) || PROMPT_DEFAULTS[key];
+  promptDraft = key;
+  openSheet(
+    '<div class="grab"></div>' +
+    '<div class="sheet-head"><div class="st">' + meta.title + '</div><button class="x" data-act="sheet-close">' + svg('close', 16) + '</button></div>' +
+    '<textarea class="field" id="promptText" rows="9" style="width:100%;resize:vertical;min-height:160px;line-height:1.45">' + esc(value) + '</textarea>' +
+    '<div class="api-hint">{transcript} — место, куда подставляется текст записи</div>' +
+    '<button class="btn primary" data-act="prompt-save">Сохранить</button>' +
+    '<button class="btn ghost" data-act="prompt-reset">Сбросить</button>'
+  );
+}
+
+function renderLocalModels() {
+  return LOCAL_MODELS.map(function (m) {
+    const ready = !!S.settings.modelsReady[m.id];
+    const selected = S.settings.sttModel === m.id;
+    return '<div class="setting">' +
+      '<button class="switch ' + (selected ? 'on' : '') + '" data-act="stt-model" data-v="' + m.id + '" aria-label="Выбрать ' + m.name + '" style="margin-right:10px"></button>' +
+      '<div class="txt"><div class="s-title">' + m.name + ' · ' + m.mb + ' МБ</div>' +
+        '<div class="s-sub">' + m.note + (m.live ? '' : ' · живой текст выключен') + '</div></div>' +
+      (ready
+        ? '<button class="val" style="color:var(--accent);background:none" data-act="model-delete" data-v="' + m.id + '">✓</button>'
+        : '<button class="rowbtn" style="width:auto;border:0;padding:8px 0" data-act="model-download" data-v="' + m.id + '">Скачать</button>') +
+    '</div>';
+  }).join('');
+}
+
 const AI_PRESETS = {
   text: [
     { label: 'Polza AI', name: 'Polza AI', base: 'https://polza.ai/api/v1', model: 'openai/gpt-4o' },
@@ -947,15 +1026,25 @@ function renderSettings() {
       }).join('') + '</div>' +
       (s.sttMode === 'api'
         ? '<div class="prev-cap" style="text-align:left;margin-top:9px">Подключение для облачной расшифровки — ниже</div>'
-        : '<div class="setting"><div class="txt"><div class="s-title">GigaAM-v3 · встроенная</div><div class="s-sub">215 МБ · скачана · работает офлайн</div></div><span class="val" style="color:var(--accent)">✓</span></div>') +
+        : '<div style="margin-top:9px">' + renderLocalModels() + '</div>') +
     '</div>' +
     (s.sttMode === 'api' ? renderAiSection('stt') : '') +
+    '<div class="group"><div class="group-title">Промты</div>' +
+      PROMPTS.map(function (p) {
+        return '<button class="rowbtn" data-act="prompt-edit" data-v="' + p.key + '">' + svg('pencil', 16) + p.title +
+          '<span class="val">Изменить</span></button>';
+      }).join('') +
+      '<div class="api-hint">{transcript} — место, куда подставляется текст записи</div>' +
+    '</div>' +
+    '<div class="group"><div class="group-title">Обновления</div>' +
+      '<button class="rowbtn" data-act="update-check">' + svg('refresh', 17) + 'Проверить обновления<span class="val" id="updateVal">1.2.0</span></button>' +
+    '</div>' +
     '<div class="group"><div class="group-title">Данные</div>' +
       '<button class="rowbtn" data-act="open-trash">' + svg('trash', 17) + 'Корзина' +
         (S.trash.length ? '<span class="val">' + S.trash.length + '</span>' : '') + '</button>' +
       '<button class="rowbtn danger" data-act="clear-history">' + svg('trash', 17) + 'Очистить историю</button>' +
     '</div>' +
-    '<div class="ver">ECHOES · 1.1.0 · локально, кроме выбранных API</div>';
+    '<div class="ver">ECHOES · 1.2.0 · локально, кроме выбранных API</div>';
   paintIcons(body);
 }
 
@@ -1082,6 +1171,34 @@ document.addEventListener('click', function (e) {
     case 'ai': runAI(el.dataset.kind, id); break;
     case 'ai-copy-result': if (aiResultState && aiResultState.text) copyText(aiResultState.text); break;
     case 'ai-retry': if (aiResultState) runAI(aiResultState.kind, aiResultState.id); break;
+    case 'ai-save-insight': (function () {
+      const st = aiResultState; if (!st || !st.text) return;
+      const r = findRecord(st.id); if (!r) return;
+      if (st.kind === 'summary') r.summary = st.text; else r.highlights = extractHighlights(r.text);
+      persistRecords();
+      closeSheet(true);
+      if (S.screen === 'detail') renderDetail(); else renderHistory();
+      toast('Сохранено в записи');
+    })(); break;
+    case 'ai-apply': (function () {
+      const st = aiResultState; if (!st || !st.text) return;
+      const r = findRecord(st.id); if (!r) return;
+      r.text = st.text;
+      persistRecords();
+      closeSheet(true);
+      if (S.screen === 'detail') renderDetail(); else renderHistory();
+      toast('Текст обновлён');
+    })(); break;
+    case 'delete-audio': (function () {
+      const r = currentDetail(); if (!r) return;
+      askConfirm({ title: 'Удалить аудио?', text: 'Текст и саммари останутся. Аудиодорожку восстановить не получится.', ok: 'Удалить', cb: function () {
+        closeSheet(true);
+        r.audio = false;
+        persistRecords();
+        renderDetail();
+        toast('Аудио удалено');
+      } });
+    })(); break;
     case 'ai-handoff':
       if (aiResultState) {
         const r = findRecord(aiResultState.id);
@@ -1099,6 +1216,36 @@ document.addEventListener('click', function (e) {
     case 'palette': smooth(function () { S.settings.palette = v; persistSettings(); applyTheme(); renderSettings(); }); toast('Палитра обновлена'); break;
     case 'viz': smooth(function () { S.settings.viz = v; persistSettings(); buildViz(); renderSettings(); if (rec.running) startViz(); }); break;
     case 'stt-mode': smooth(function () { S.settings.sttMode = v; persistSettings(); renderSettings(); }); break;
+    case 'stt-model': S.settings.sttModel = v; persistSettings(); renderSettings(); toast('Модель: ' + localModel(v).name); break;
+    case 'model-download': S.settings.modelsReady[v] = true; persistSettings(); renderSettings(); toast('Модель скачана (демо)'); break;
+    case 'model-delete': S.settings.modelsReady[v] = false; persistSettings(); renderSettings(); toast('Модель удалена'); break;
+    case 'prompt-edit': openPromptEditor(v); break;
+    case 'prompt-save': (function () {
+      const ta = $('#promptText'); if (!ta) return;
+      if (!S.settings.prompts) S.settings.prompts = {};
+      const val = ta.value.trim();
+      S.settings.prompts[promptDraft] = val === PROMPT_DEFAULTS[promptDraft] ? '' : val;
+      persistSettings(); closeSheet(true); renderSettings(); toast('Промпт сохранён');
+    })(); break;
+    case 'prompt-reset': (function () {
+      if (!S.settings.prompts) S.settings.prompts = {};
+      S.settings.prompts[promptDraft] = '';
+      persistSettings(); closeSheet(true); renderSettings(); toast('Промпт сброшен');
+    })(); break;
+    case 'update-check': (function () {
+      const val = $('#updateVal'); if (val) val.textContent = 'Проверяем…';
+      setTimeout(function () {
+        const again = $('#updateVal'); if (again) again.textContent = '1.2.0';
+        toast('Установлена последняя версия');
+      }, 900);
+    })(); break;
+    case 'toggle-audio':
+      S.settings.saveAudio = !S.settings.saveAudio;
+      persistSettings();
+      el.classList.toggle('on', !!S.settings.saveAudio);
+      renderHome();
+      updateRecUI();
+      break;
     case 'open-trash': openTrash(); break;
     case 'restore': (function () {
       const t = S.trash.find(function (x) { return x.id === id; });
