@@ -88,6 +88,10 @@
 - Лаунчер: adaptive icon с 5-полосным waveform, статическая (смена палитры меняет
   только акценты в приложении). Динамические `activity-alias` убраны: отключение
   запущенного alias убивало задачу при смене палитры.
+- v1.2.0 выпущена без анимаций (п. 9–10): пользователь отложил их, референсы не пришли;
+  настраиваемая анимация текста и новые волны/спектр — следующее обновление.
+- «Продолжить» не переименовывает существующую запись (автоназвание только для новых).
+- Нормализацию нельзя «применить» к записи из нескольких частей — только скопировать.
 
 ## Code style and rules
 
@@ -107,8 +111,10 @@
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
 - GigaAM-модель на устройстве: `filesDir/models/gigaam-v3/model.int8.onnx` + `tokens.txt`
 - sherpa-onnx: `app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
-- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.1.0
-  (asset `ECHOES-1.1.0-debug.apk`, SHA-256 `6DB35B15…`; обновлять при изменениях)
+- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.2.0
+  (asset `ECHOES-1.2.0-debug.apk`, 98 590 404 Б,
+  SHA-256 `D35E68B11D45F59B538C3B5ED406389315405A70F973C66F18FD934C737DD38E`;
+  предыдущий — v1.1.0)
 - Room schema: `app/schemas/com.echoes.app.core.data.db.EchoesDatabase/1.json`, `2.json`
 - Third-party: `docs/third-party.md`
 
