@@ -16,7 +16,8 @@
 - Compose BOM 2025.11.01, Material 3, Navigation 2.9.8.
 - Room 2.8.2, DataStore 1.1.7, WorkManager 2.10.5, Media3 1.8.0, Haze 1.6.10.
 - sherpa-onnx 2.0.3, `sherpa-onnx-static-link-onnxruntime-2.0.3.aar` в `app/libs`;
-  GigaAM-v3 E2E CTC INT8 (~215 МБ) скачивается один раз в `filesDir/models/gigaam-v3`.
+  локальные модели скачиваются в `filesDir/models/<id>`: GigaAM-v3 (~215 МБ),
+  Whisper tiny int8 (~104 МБ), Whisper base int8 (~161 МБ). APK моделей не содержит.
 
 ## Commands
 
@@ -30,14 +31,31 @@
 ## Architecture decisions
 
 - Один модуль `:app`; пакеты `core/*`, `feature/*`, `service`, `worker`; ручной DI `AppContainer`.
-- Room: `recording_sessions`, `transcripts`, `segments`, `ai_insights`; версия 1.
+- Room: `recording_sessions`, `transcripts`, `segments`, `ai_insights`, `session_takes`;
+  версия 2, `AutoMigration(1, 2)`, схемы в `app/schemas/...`.
+- `session_takes` — части записи («Продолжить»): свой WAV, длительность и текст; текст
+  сессии = склейка частей, `audioPath` сессии = первая часть с файлом. Дозапись
+  расшифровывает только новую часть; в детали части показываются отдельными блоками.
+- `ai_insights` используется: саммари/«главное» сохраняются с детерминированным id
+  (`<sessionId>-summary|highlights`) и перезаписываются при повторе; нормализация в
+  insights не пишется, её можно применить к тексту.
+- Промпты саммари/главного/нормализации редактируются в DataStore
+  (`summaryPrompt`, `highlightsPrompt`, `normalizePrompt`), `{transcript}` — подстановка.
+- `saveAudio` выключается и на экране записи; аудио всё равно пишется для расшифровки
+  и удаляется при сохранении (только аудио текущей части при дозаписи).
 - Для родительских строк использовать `@Upsert`, не `@Insert(REPLACE)` — REPLACE каскадно удаляет детей.
 - Движки за интерфейсами `StreamingTranscriber`, `FinalTranscriber`, `InsightGenerator`.
-- Транскрибация: режим `BUILT_IN` (GigaAM локально, офлайн) или `API` (Whisper-совместимый
-  `/audio/transcriptions`). Встроенная модель скачивается один раз менеджером, APK её не содержит.
-- Live-превью: GigaAM не streaming, поэтому живой текст выдаётся кусками 4–6 с по тишине;
-  после остановки весь WAV перерасшифровывается кусками 30 с (`GigaAmFileTranscriber`) и
-  сохраняется как FINAL. Живые куски — только превью, финал всегда точнее.
+- Транскрибация: режим `BUILT_IN` (локально, офлайн) или `API` (Whisper-совместимый
+  `/audio/transcriptions`). Локальные модели — реестр `LocalModels`:
+  GigaAM-v3 (NEMO_CTC, `featureDim = 64`, живой текст), Whisper tiny/base int8
+  (WHISPER, `featureDim = 80`, `language = ru`, только финальный текст). Выбор —
+  `sttModelId` в настройках, скачивание/удаление с прогрессом в `SttModelManager`.
+  Если модель не скачана, старт записи запускает скачивание (прогресс на экране записи).
+- Live-превью: локальные модели не streaming, поэтому живой текст выдаётся кусками 4–6 с
+  по тишине; после остановки весь WAV перерасшифровывается кусками 30 с
+  (`LocalFileTranscriber`) и сохраняется как FINAL. Живые куски — только превью.
+- Обновления: `UpdateChecker` тихо читает `releases/latest` GitHub при старте, баннер на
+  главной + строка в настройках; ссылка на APK открывается в браузере.
 - «Завершить» = пауза + шторка сохранения; свайп шторки возвращает к записи, а не
   финализирует сессию. Окончательная остановка — только Save/Discard/уведомление.
 - Модель не прогревается при старте приложения: загрузка начинается по кнопке в настройках,
@@ -91,7 +109,7 @@
 - sherpa-onnx: `app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
 - Release: https://github.com/mtul-design/echoes---/releases/tag/v1.1.0
   (asset `ECHOES-1.1.0-debug.apk`, SHA-256 `6DB35B15…`; обновлять при изменениях)
-- Room schema: `app/schemas/com.echoes.app.core.data.db.EchoesDatabase/1.json`
+- Room schema: `app/schemas/com.echoes.app.core.data.db.EchoesDatabase/1.json`, `2.json`
 - Third-party: `docs/third-party.md`
 
 ## Recurring mistakes
@@ -102,4 +120,7 @@
   `sherpa-onnx-static-link-onnxruntime-2.0.3.aar` (в нём onnxruntime и C++ вшиты).
 - GigaAM: куски 25–30 с дают лучший текст; live-куски короче ~4 с теряют слова,
   поэтому финал всегда перерасшифровывается по всему файлу.
+- Whisper в sherpa: обязателен `featureDim = 80` и `OfflineWhisperModelConfig` с
+  encoder/decoder; GigaAM — `nemo` и `featureDim = 64`. Ошибка featureDim = падение/мусор.
+- `saveAudio = false` при дозаписи должен чистить только аудио новой части, не прошлых.
 - Debug-подпись релиза и отсутствие `FLAG_SECURE` — известные ограничения MVP.
