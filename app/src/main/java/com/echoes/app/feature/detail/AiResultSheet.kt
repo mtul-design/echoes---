@@ -45,6 +45,7 @@ fun AiResultSheet(
     summaryPrompt: String = "",
     highlightsPrompt: String = "",
     normalizePrompt: String = "",
+    savedResult: String? = null,
     onSave: ((String) -> Unit)? = null,
     onApply: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
@@ -53,11 +54,15 @@ fun AiResultSheet(
     val context = LocalContext.current
     var result by remember { mutableStateOf<AiResult?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    var fromSaved by remember { mutableStateOf(savedResult != null) }
     var saved by remember { mutableStateOf(false) }
     val copied = stringResource(R.string.ai_result_copied)
-    val savedText = stringResource(R.string.insight_saved)
 
-    LaunchedEffect(action, transcript, attempt) {
+    LaunchedEffect(action, transcript, attempt, fromSaved) {
+        if (fromSaved) {
+            result = savedResult?.let { AiResult.Success(it) }
+            return@LaunchedEffect
+        }
         result = null
         saved = false
         result = aiClient.generate(
@@ -67,6 +72,14 @@ fun AiResultSheet(
             highlightsPrompt = highlightsPrompt,
             normalizePrompt = normalizePrompt,
         )
+    }
+
+    LaunchedEffect(result, fromSaved) {
+        val current = result
+        if (!fromSaved && current is AiResult.Success && current.text.isNotBlank() && onSave != null) {
+            onSave(current.text)
+            saved = true
+        }
     }
 
     ModalBottomSheet(
@@ -91,6 +104,14 @@ fun AiResultSheet(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            if (fromSaved || saved) {
+                Text(
+                    text = stringResource(R.string.insight_saved),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
 
             when (val current = result) {
                 null -> {
@@ -134,24 +155,12 @@ fun AiResultSheet(
                                 },
                             ) { Text(stringResource(R.string.ai_apply)) }
                         }
-                        if (onSave != null) {
-                            TextButton(
-                                onClick = {
-                                    onSave(current.text)
-                                    saved = true
-                                    Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
-                                },
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (saved) R.string.insight_saved_short else R.string.save,
-                                    ),
-                                )
-                            }
-                        }
-                        TextButton(onClick = { attempt++ }) {
-                            Text(stringResource(R.string.ai_regenerate))
-                        }
+                        TextButton(
+                            onClick = {
+                                fromSaved = false
+                                attempt++
+                            },
+                        ) { Text(stringResource(R.string.ai_regenerate)) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(

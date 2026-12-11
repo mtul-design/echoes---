@@ -28,6 +28,19 @@ class InsightsTest {
     }
 
     @Test
+    fun markdownHeadingIsNotAPoint() {
+        val (points, tasks) = parseHighlights(
+            """
+            **Главное:**
+            - Первый пункт
+            - Второй пункт
+            """.trimIndent(),
+        )
+        assertEquals(listOf("Первый пункт", "Второй пункт"), points)
+        assertTrue(tasks.isEmpty())
+    }
+
+    @Test
     fun normalizeBuildsNoInsight() {
         assertEquals(
             null,

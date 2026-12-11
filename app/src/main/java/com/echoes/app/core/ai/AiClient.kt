@@ -120,7 +120,7 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
         val body = JSONObject()
             .put("model", connection.model.ifBlank { AiSettings.DEFAULT_MODEL })
             .put("temperature", 0.2)
-            .put("max_tokens", 1_200)
+            .put("max_tokens", 8_192)
             .put(
                 "messages",
                 JSONArray()
@@ -135,11 +135,14 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                             .put("content", prompt),
                     ),
             )
+        if (connection.isPolza() && connection.model.startsWith("deepseek/")) {
+            body.put("reasoning_effort", "none")
+        }
 
         val request = (URL("${connection.baseUrl.trimEnd('/')}/chat/completions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
-            readTimeout = 60_000
+            readTimeout = 120_000
             doOutput = true
             applyAuth(connection)
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -155,22 +158,32 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
                 throw IllegalStateException(friendlyHttpError(code))
             }
             val response = request.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val root = JSONObject(response)
-            return root.optJSONArray("choices")
-                ?.optJSONObject(0)
-                ?.optJSONObject("message")
-                ?.optString("content")
-                .orEmpty()
-                .trim()
+            return extractText(JSONObject(response))
         } finally {
             request.disconnect()
         }
     }
 
+    private fun extractText(root: JSONObject): String {
+        val choice = root.optJSONArray("choices")?.optJSONObject(0) ?: return ""
+        val message = choice.optJSONObject("message")
+        val content = message?.opt("content")
+        val text = when (content) {
+            is String -> content
+            is JSONArray -> buildString {
+                for (index in 0 until content.length()) {
+                    append(content.optJSONObject(index)?.optString("text").orEmpty())
+                }
+            }
+            else -> ""
+        }.trim()
+        return text.ifEmpty { choice.optString("text").trim() }
+    }
+
     private fun requestAnthropic(connection: AiConnection, prompt: String): String {
         val body = JSONObject()
             .put("model", connection.model)
-            .put("max_tokens", 1_200)
+            .put("max_tokens", 8_192)
             .put("temperature", 0.2)
             .put("system", SYSTEM_PROMPT)
             .put(
@@ -185,7 +198,7 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
         val request = (URL("${connection.baseUrl.trimEnd('/')}/messages").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
-            readTimeout = 60_000
+            readTimeout = 120_000
             doOutput = true
             applyAuth(connection)
             setRequestProperty("Content-Type", "application/json; charset=utf-8")

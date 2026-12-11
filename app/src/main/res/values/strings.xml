@@ -147,7 +147,7 @@
     <string name="ai_highlights">Главное</string>
     <string name="ai_normalize">Нормализация</string>
     <string name="ai_apply">Применить</string>
-    <string name="ai_regenerate">Ещё раз</string>
+    <string name="ai_regenerate">Переделать</string>
     <string name="insight_saved">Сохранено в записи</string>
     <string name="insight_saved_short">Сохранено</string>
     <string name="insight_section">Сохранено</string>

@@ -35,7 +35,7 @@ fun buildInsight(
     AiAction.NORMALIZE -> null
 }
 
-private val BULLET = Regex("^([-–—•*·]|\\d{1,2}[.)])\\s*")
+private val BULLET = Regex("^([-–—•·]|\\*|\\d{1,2}[.)])\\s+")
 private val TASKS_HEADING = Regex("задач|договор", RegexOption.IGNORE_CASE)
 
 fun parseHighlights(text: String): Pair<List<String>, List<String>> {
@@ -48,10 +48,14 @@ fun parseHighlights(text: String): Pair<List<String>, List<String>> {
         val line = raw.trim()
         if (line.isBlank()) return@forEach
         val bullet = BULLET.containsMatchIn(line)
-        val body = line.replaceFirst(BULLET, "").replace("**", "").trim()
-        val isHeading = line.length < 60 && body.endsWith(":") && TASKS_HEADING.containsMatchIn(body)
+        val body = line.replaceFirst(BULLET, "")
+            .replace("**", "")
+            .replace("*", "")
+            .trim()
+        val isHeading = line.length < 60 && body.endsWith(":") &&
+            (TASKS_HEADING.containsMatchIn(body) || !bullet)
         if (isHeading) {
-            inTasks = true
+            inTasks = TASKS_HEADING.containsMatchIn(body)
             return@forEach
         }
         if (bullet) sawBullet = true

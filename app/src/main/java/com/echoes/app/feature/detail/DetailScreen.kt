@@ -72,6 +72,7 @@ import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.InsightContent
+import com.echoes.app.core.model.InsightKind
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.Settings
@@ -113,6 +114,7 @@ fun DetailScreen(
     var exportOpen by remember { mutableStateOf(false) }
     var aiHandoff by remember { mutableStateOf<AiAction?>(null) }
     var aiResult by remember { mutableStateOf<AiAction?>(null) }
+    var savedResultText by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -347,9 +349,15 @@ fun DetailScreen(
                             label = stringResource(R.string.ai_summary),
                             modifier = Modifier.weight(1f),
                         ) {
-                            if (aiSettingsRepository.read().isConfigured) {
+                            val saved = current.insights.firstOrNull { it.kind == InsightKind.SUMMARY }
+                            if (saved != null) {
+                                savedResultText = insightText(saved.content)
+                                aiResult = AiAction.SUMMARY
+                            } else if (aiSettingsRepository.read().isConfigured) {
+                                savedResultText = null
                                 aiResult = AiAction.SUMMARY
                             } else {
+                                savedResultText = null
                                 aiHandoff = AiAction.SUMMARY
                             }
                         }
@@ -358,9 +366,15 @@ fun DetailScreen(
                             label = stringResource(R.string.ai_highlights),
                             modifier = Modifier.weight(1f),
                         ) {
-                            if (aiSettingsRepository.read().isConfigured) {
+                            val saved = current.insights.firstOrNull { it.kind == InsightKind.HIGHLIGHTS }
+                            if (saved != null) {
+                                savedResultText = insightText(saved.content)
+                                aiResult = AiAction.HIGHLIGHTS
+                            } else if (aiSettingsRepository.read().isConfigured) {
+                                savedResultText = null
                                 aiResult = AiAction.HIGHLIGHTS
                             } else {
+                                savedResultText = null
                                 aiHandoff = AiAction.HIGHLIGHTS
                             }
                         }
@@ -373,6 +387,7 @@ fun DetailScreen(
                             .fillMaxWidth()
                             .padding(top = 8.dp),
                     ) {
+                        savedResultText = null
                         if (aiSettingsRepository.read().isConfigured) {
                             aiResult = AiAction.NORMALIZE
                         } else {
@@ -404,7 +419,7 @@ fun DetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 18.dp),
                                 )
-                                content.points.forEach { point ->
+                                content.points.cleanInsightPoints().forEach { point ->
                                     Text(
                                         text = "• $point",
                                         style = MaterialTheme.typography.bodyLarge,
@@ -569,13 +584,21 @@ fun DetailScreen(
             summaryPrompt = settings.summaryPrompt,
             highlightsPrompt = settings.highlightsPrompt,
             normalizePrompt = settings.normalizePrompt,
-            onSave = { text -> viewModel.saveInsight(action, text) },
+            savedResult = savedResultText,
+            onSave = if (action == AiAction.NORMALIZE) {
+                null
+            } else {
+                { text -> viewModel.saveInsight(action, text) }
+            },
             onApply = if (action == AiAction.NORMALIZE && (session?.takes?.size ?: 0) <= 1) {
                 { text -> viewModel.applyNormalizedText(text) }
             } else {
                 null
             },
-            onDismiss = { aiResult = null },
+            onDismiss = {
+                aiResult = null
+                savedResultText = null
+            },
             onHandoff = {
                 aiResult = null
                 aiHandoff = action
@@ -728,6 +751,22 @@ private fun AudioPlayer(
             )
         }
     }
+}
+
+private fun List<String>.cleanInsightPoints(): List<String> = filterNot { point ->
+    val text = point.trim().trim('*', ':', ' ').lowercase()
+    text == "главное" || text == "ключевые мысли" || text == "основное" || text == "итоги"
+}
+
+private fun insightText(content: InsightContent): String = when (content) {
+    is InsightContent.Summary -> content.text
+    is InsightContent.Highlights -> buildString {
+        content.points.cleanInsightPoints().forEach { append("• ").append(it).append('\n') }
+        if (content.tasks.isNotEmpty()) {
+            append("\nЗадачи:\n")
+            content.tasks.forEach { append("• ").append(it).append('\n') }
+        }
+    }.trim()
 }
 
 private fun copyText(context: Context, text: String) {
