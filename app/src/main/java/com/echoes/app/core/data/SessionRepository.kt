@@ -225,6 +225,19 @@ class SessionRepository(
         }
     }
 
+    suspend fun finishTake(sessionId: String, takeId: String, durationMs: Long) = database.withTransaction {
+        val take = dao.getTakes(sessionId).firstOrNull { it.id == takeId } ?: return@withTransaction
+        dao.upsertTake(take.copy(durationMs = durationMs))
+        val existing = dao.getSession(sessionId) ?: return@withTransaction
+        val takes = dao.getTakes(sessionId)
+        dao.upsertSession(
+            existing.copy(
+                durationMs = takes.sumOf { it.durationMs },
+                status = SessionStatus.FINAL.name,
+            ),
+        )
+    }
+
     suspend fun deleteTake(sessionId: String, takeId: String) {
         database.withTransaction {
             dao.deleteTake(takeId)

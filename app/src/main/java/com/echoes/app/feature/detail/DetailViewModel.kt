@@ -11,7 +11,6 @@ import com.echoes.app.core.model.Session
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
 
 class DetailViewModel(
     private val repository: SessionRepository,
@@ -49,10 +48,8 @@ class DetailViewModel(
     }
 
     fun deleteAudio(onDeleted: () -> Unit = {}) {
-        val path = session.value?.audioPath
         viewModelScope.launch {
             repository.clearAudio(sessionId)
-            if (path != null) runCatching { File(path).delete() }
             onDeleted()
         }
     }

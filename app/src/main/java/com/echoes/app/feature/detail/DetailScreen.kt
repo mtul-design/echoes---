@@ -220,7 +220,9 @@ fun DetailScreen(
                         )
                     }
 
-                    if (current.status == SessionStatus.FINAL) {
+                    if (current.status == SessionStatus.FINAL ||
+                        current.status == SessionStatus.DRAFT_ONLY
+                    ) {
                         TextButton(
                             onClick = onContinue,
                             modifier = Modifier.padding(top = 2.dp),
@@ -237,7 +239,8 @@ fun DetailScreen(
                     }
 
                     val takes = current.takes
-                    val audioExists = takes.any { it.audioPath?.let { path -> File(path).exists() } == true }
+                    val audioExists = current.audioPath?.let { path -> File(path).exists() } == true ||
+                        takes.any { it.audioPath?.let { path -> File(path).exists() } == true }
                     if (takes.size > 1) {
                         takes.forEachIndexed { position, take ->
                             Text(
@@ -567,7 +570,7 @@ fun DetailScreen(
             highlightsPrompt = settings.highlightsPrompt,
             normalizePrompt = settings.normalizePrompt,
             onSave = { text -> viewModel.saveInsight(action, text) },
-            onApply = if (action == AiAction.NORMALIZE) {
+            onApply = if (action == AiAction.NORMALIZE && (session?.takes?.size ?: 0) <= 1) {
                 { text -> viewModel.applyNormalizedText(text) }
             } else {
                 null

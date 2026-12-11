@@ -307,7 +307,7 @@ class RecordingController(
             saveLocalFinal(id, finalText)
         }
 
-        val title = if (settings.autoTitle) autoTitle(finalText) else null
+        val title = if (settings.autoTitle && appendTarget == null) autoTitle(finalText) else null
         if (!title.isNullOrBlank()) sessionRepository.rename(id, title)
         if (!settings.saveAudio && audio != null) {
             val takeId = draftTakeId
@@ -379,8 +379,13 @@ class RecordingController(
 
     private suspend fun saveLocalFinal(id: String, text: String) {
         val transcript = draftTranscript
+        val takeId = draftTakeId
         if (text.isBlank() || transcript == null) {
-            sessionRepository.markDraftOnly(id, "Черновик · локально")
+            if (takeId != null && appendTarget != null) {
+                sessionRepository.finishTake(id, takeId, engine.elapsedMs.value)
+            } else {
+                sessionRepository.markDraftOnly(id, "Черновик · локально")
+            }
             return
         }
         val durationMs = engine.elapsedMs.value
