@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +90,13 @@ import com.echoes.app.ui.theme.toUiPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+private enum class SettingsTab {
+    LOOK,
+    RECORD,
+    AI,
+    DATA,
+}
+
 @Composable
 fun SettingsScreen(
     settingsRepository: SettingsRepository,
@@ -118,6 +127,9 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var clearConfirm by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(SettingsTab.LOOK) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(tab) { listState.scrollToItem(0) }
     val historyCleared = stringResource(R.string.history_cleared)
     val autoLabel = stringResource(R.string.language_auto).substringBefore("-")
     val russianLabel = stringResource(R.string.language_ru)
@@ -148,29 +160,47 @@ fun SettingsScreen(
                 )
             }
 
+            Spacer(Modifier.height(12.dp))
+            SegmentedControl(
+                options = listOf(
+                    SettingsTab.LOOK to stringResource(R.string.settings_tab_look),
+                    SettingsTab.RECORD to stringResource(R.string.settings_tab_record),
+                    SettingsTab.AI to stringResource(R.string.settings_tab_ai),
+                    SettingsTab.DATA to stringResource(R.string.settings_tab_data),
+                ),
+                selected = tab,
+                onSelected = { tab = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(4.dp))
+
             LazyColumn(
                 modifier = Modifier.weight(1f),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 30.dp),
             ) {
-                item {
-                    SectionTitle(stringResource(R.string.appearance))
-                    SegmentedControl(
-                        options = listOf(
-                            ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                            ThemeMode.DARK to stringResource(R.string.theme_dark),
-                            ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                        ),
-                        selected = settings.theme,
-                        onSelected = viewModel::setTheme,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PaletteGrid(
-                        selected = settings.palette,
-                        onSelected = viewModel::setPalette,
-                    )
+                if (tab == SettingsTab.LOOK) {
+                    item {
+                        SectionTitle(stringResource(R.string.appearance))
+                        SegmentedControl(
+                            options = listOf(
+                                ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                                ThemeMode.DARK to stringResource(R.string.theme_dark),
+                                ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                            ),
+                            selected = settings.theme,
+                            onSelected = viewModel::setTheme,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        PaletteGrid(
+                            selected = settings.palette,
+                            onSelected = viewModel::setPalette,
+                        )
+                    }
                 }
 
+                if (tab == SettingsTab.RECORD) {
                 item {
                     SectionTitle(stringResource(R.string.recording_section))
                     Text(
@@ -247,7 +277,9 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                }
 
+                if (tab == SettingsTab.LOOK) {
                 item {
                     SectionTitle(stringResource(R.string.animation_section))
                     SegmentedControl(
@@ -266,10 +298,14 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = 9.dp),
                     )
                 }
-
-                item {
-                    AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
                 }
+
+                if (tab == SettingsTab.AI) {
+                    item {
+                        AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
+                    }
+                }
+                if (tab == SettingsTab.RECORD) {
                 item {
                     SectionTitle(stringResource(R.string.transcription_model_title))
                     SegmentedControl(
@@ -306,6 +342,9 @@ fun SettingsScreen(
                         )
                     }
                 }
+                }
+
+                if (tab == SettingsTab.DATA) {
                 item {
                     SectionTitle(stringResource(R.string.data_section))
                     DataRow(
@@ -319,7 +358,9 @@ fun SettingsScreen(
                         onClick = { clearConfirm = true },
                     )
                 }
+                }
 
+                if (tab == SettingsTab.AI) {
                 item {
                     SectionTitle(stringResource(R.string.prompts_section))
                     PromptEditorRow(
@@ -347,7 +388,9 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                }
 
+                if (tab == SettingsTab.DATA) {
                 item {
                     SectionTitle(stringResource(R.string.update_section))
                     Row(
@@ -417,6 +460,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .padding(vertical = 24.dp),
                     )
+                }
                 }
             }
         }

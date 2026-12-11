@@ -6,6 +6,10 @@
     <string name="mic_start">Начать запись</string>
     <string name="history">История</string>
     <string name="settings">Настройки</string>
+    <string name="settings_tab_look">Вид</string>
+    <string name="settings_tab_record">Запись</string>
+    <string name="settings_tab_ai">ИИ</string>
+    <string name="settings_tab_data">Данные</string>
     <string name="back">Назад</string>
     <string name="language_auto">Авто-язык</string>
     <string name="language_ru">Русский</string>

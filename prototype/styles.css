@@ -38,8 +38,8 @@ h1,h2,h3,p{margin:0}
 .app::before{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:
-    linear-gradient(135deg,rgba(var(--accent-rgb),.12),transparent 48%,color-mix(in srgb,var(--wave-c) 10%,transparent)),
-    radial-gradient(70% 50% at 90% 0%,color-mix(in srgb,var(--accent2) 12%,transparent),transparent 72%),
+    linear-gradient(135deg,rgba(var(--accent-rgb),.07),transparent 48%,color-mix(in srgb,var(--wave-c) 6%,transparent)),
+    radial-gradient(70% 50% at 90% 0%,color-mix(in srgb,var(--accent2) 8%,transparent),transparent 72%),
     radial-gradient(90% 48% at 50% 108%,rgba(var(--accent-rgb),calc(var(--glow-a) * .95)),color-mix(in srgb,var(--wave-c) 8%,transparent) 45%,transparent 72%),
     var(--bg);
   transition:background .45s ease;

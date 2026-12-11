@@ -56,10 +56,9 @@ fun EchoesBackground(modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.linearGradient(
+                    Brush.verticalGradient(
                         colors = listOf(
-                            palette.accent.copy(alpha = 0.06f * k),
-                            Color.Transparent,
+                            palette.accent.copy(alpha = 0.025f * k),
                             Color.Transparent,
                         ),
                     ),
