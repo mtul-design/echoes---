@@ -97,3 +97,25 @@ data class SessionRow(
     @Embedded val session: SessionEntity,
     val hasInsights: Boolean,
 )
+
+@Entity(
+    tableName = "session_takes",
+    foreignKeys = [
+        ForeignKey(
+            entity = SessionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("sessionId")],
+)
+data class TakeEntity(
+    @PrimaryKey val id: String,
+    val sessionId: String,
+    val takeIndex: Int,
+    val audioPath: String?,
+    val durationMs: Long,
+    val text: String,
+    val createdAt: Long,
+)

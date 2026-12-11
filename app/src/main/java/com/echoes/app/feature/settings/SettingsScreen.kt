@@ -35,6 +35,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Slider
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -64,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.echoes.app.BuildConfig
 import com.echoes.app.R
 import com.echoes.app.core.ai.AiModelsRepository
+import com.echoes.app.core.ai.AiPrompts
 import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
@@ -71,7 +74,11 @@ import com.echoes.app.core.model.Palette
 import com.echoes.app.core.model.ThemeMode
 import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.model.VizStyle
-import com.echoes.app.core.transcription.gigaam.GigaAmModelManager
+import com.echoes.app.core.transcription.local.LocalModels
+import com.echoes.app.core.transcription.local.SttModelManager
+import com.echoes.app.core.transcription.local.SttModelState
+import com.echoes.app.core.update.UpdateChecker
+import com.echoes.app.core.update.UpdateState
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -89,7 +96,8 @@ fun SettingsScreen(
     aiModelsRepository: AiModelsRepository,
     speechSettingsRepository: AiSettingsRepository,
     speechModelsRepository: AiModelsRepository,
-    modelManager: GigaAmModelManager,
+    modelManager: SttModelManager,
+    updateChecker: UpdateChecker,
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
 ) {
@@ -105,8 +113,10 @@ fun SettingsScreen(
     val settings by viewModel.state.collectAsStateWithLifecycle()
     val aiSettings by viewModel.ai.collectAsStateWithLifecycle()
     val speechSettings by viewModel.speech.collectAsStateWithLifecycle()
+    val updateState by updateChecker.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var clearConfirm by remember { mutableStateOf(false) }
     val historyCleared = stringResource(R.string.history_cleared)
     val autoLabel = stringResource(R.string.language_auto).substringBefore("-")
@@ -278,7 +288,11 @@ fun SettingsScreen(
                         modifier = Modifier.padding(top = 9.dp),
                     )
                     if (settings.transcriptionMode == TranscriptionMode.BUILT_IN) {
-                        BuiltInModelSection(modelManager)
+                        BuiltInModelSection(
+                            modelManager = modelManager,
+                            selectedId = settings.sttModelId,
+                            onSelect = viewModel::setSttModel,
+                        )
                     }
                 }
                 if (settings.transcriptionMode == TranscriptionMode.API) {
@@ -304,6 +318,93 @@ fun SettingsScreen(
                         title = stringResource(R.string.clear_history),
                         onClick = { clearConfirm = true },
                     )
+                }
+
+                item {
+                    SectionTitle(stringResource(R.string.prompts_section))
+                    PromptEditorRow(
+                        title = stringResource(R.string.prompt_summary),
+                        value = settings.summaryPrompt,
+                        defaultValue = AiPrompts.SUMMARY,
+                        onSave = viewModel::setSummaryPrompt,
+                    )
+                    PromptEditorRow(
+                        title = stringResource(R.string.prompt_highlights),
+                        value = settings.highlightsPrompt,
+                        defaultValue = AiPrompts.HIGHLIGHTS,
+                        onSave = viewModel::setHighlightsPrompt,
+                    )
+                    PromptEditorRow(
+                        title = stringResource(R.string.prompt_normalize),
+                        value = settings.normalizePrompt,
+                        defaultValue = AiPrompts.NORMALIZE,
+                        onSave = viewModel::setNormalizePrompt,
+                    )
+                    Text(
+                        text = stringResource(R.string.prompt_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+
+                item {
+                    SectionTitle(stringResource(R.string.update_section))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = updateChecker::check) {
+                            Text(
+                                stringResource(
+                                    if (updateState == UpdateState.Checking) {
+                                        R.string.update_checking
+                                    } else {
+                                        R.string.update_check
+                                    },
+                                ),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        when (val current = updateState) {
+                            is UpdateState.Available -> TextButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(
+                                                android.content.Intent.ACTION_VIEW,
+                                                android.net.Uri.parse(
+                                                    current.info.apkUrl ?: current.info.pageUrl,
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    stringResource(
+                                        R.string.update_available,
+                                        current.info.version,
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+
+                            UpdateState.UpToDate -> Text(
+                                text = stringResource(R.string.update_latest),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            is UpdateState.Error -> Text(
+                                text = stringResource(R.string.update_error),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+
+                            else -> Unit
+                        }
+                    }
                 }
 
                 item {
@@ -365,77 +466,235 @@ private fun formatGain(gain: Float): String = when {
 }
 
 @Composable
-private fun BuiltInModelSection(modelManager: GigaAmModelManager) {
-    val state by modelManager.state.collectAsStateWithLifecycle()
-    GlassSurface(
-        shape = RoundedCornerShape(16.dp),
-        contentPadding = PaddingValues(12.dp),
+private fun PromptEditorRow(
+    title: String,
+    value: String,
+    defaultValue: String,
+    onSave: (String) -> Unit,
+) {
+    val effective = value.ifBlank { defaultValue }
+    var open by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf(effective) }
+
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.gigaam_title),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.gigaam_subtitle),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        when {
-            state.ready -> {
-                Text(
-                    text = stringResource(R.string.gigaam_ready),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+            .clickable {
+                text = effective
+                open = true
             }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = effective.lineSequence().first(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = stringResource(R.string.prompt_edit),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
 
-            state.downloading -> {
-                LinearProgressIndicator(
-                    progress = { state.progress },
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(title) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        minLines = 6,
+                        maxLines = 12,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(R.string.prompt_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSave(text.trim().takeIf { it != defaultValue }.orEmpty())
+                        open = false
+                    },
+                ) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            onSave("")
+                            open = false
+                        },
+                    ) { Text(stringResource(R.string.prompt_reset)) }
+                    TextButton(onClick = { open = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun BuiltInModelSection(
+    modelManager: SttModelManager,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+) {
+    val states by modelManager.states.collectAsStateWithLifecycle()
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.padding(top = 4.dp)) {
+        LocalModels.all.forEach { model ->
+            val state = states[model.id] ?: SttModelState()
+            GlassSurface(
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 10.dp),
-                )
-                Text(
-                    text = stringResource(
-                        R.string.gigaam_downloading,
-                        (state.progress * 100).roundToInt(),
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-
-            else -> {
-                Text(
-                    text = state.error ?: stringResource(R.string.gigaam_download_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (state.error != null) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                TextButton(
-                    onClick = modelManager::startDownload,
-                    modifier = Modifier.padding(top = 2.dp),
+                        .clickable { onSelect(model.id) },
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        stringResource(
-                            if (state.error != null) R.string.gigaam_retry else R.string.gigaam_download,
-                        ),
+                    RadioButton(
+                        selected = model.id == selectedId,
+                        onClick = { onSelect(model.id) },
                     )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "${model.name} · ${model.approxMb} МБ",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = model.description,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        if (!model.livePreview) {
+                            Text(
+                                text = stringResource(R.string.stt_model_live_off),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                    }
+                }
+                when {
+                    state.downloading -> {
+                        LinearProgressIndicator(
+                            progress = { state.progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.gigaam_downloading,
+                                (state.progress * 100).roundToInt(),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    state.ready -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = stringResource(R.string.stt_model_ready),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { deleteTarget = model.id }) {
+                                Text(
+                                    text = stringResource(R.string.stt_model_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        state.error?.let { error ->
+                            Text(
+                                text = error,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                        TextButton(
+                            onClick = { modelManager.startDownload(model) },
+                            modifier = Modifier.padding(top = 2.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (state.error != null) {
+                                        R.string.gigaam_retry
+                                    } else {
+                                        R.string.stt_model_download
+                                    },
+                                ),
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    deleteTarget?.let { id ->
+        val model = LocalModels.byId(id)
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.stt_model_delete_title)) },
+            text = { Text(stringResource(R.string.stt_model_delete_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        modelManager.delete(model)
+                        deleteTarget = null
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.stt_model_delete),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 }
 

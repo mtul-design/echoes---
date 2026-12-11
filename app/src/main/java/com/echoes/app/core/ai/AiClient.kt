@@ -80,14 +80,26 @@ class AiClient(private val settingsStore: AiSettingsRepository) : AiModelsReposi
         }
     }
 
-    suspend fun generate(action: AiAction, transcript: String): AiResult = withContext(Dispatchers.IO) {
+    suspend fun generate(
+        action: AiAction,
+        transcript: String,
+        summaryPrompt: String = "",
+        highlightsPrompt: String = "",
+        normalizePrompt: String = "",
+    ): AiResult = withContext(Dispatchers.IO) {
         val connection = settingsStore.read().selected
         if (connection == null || connection.apiKey.isBlank()) return@withContext AiResult.NotConfigured
 
         try {
             val content = request(
                 connection = connection,
-                prompt = buildAiPrompt(action, transcript),
+                prompt = buildAiPrompt(
+                    action = action,
+                    transcript = transcript,
+                    summaryPrompt = summaryPrompt,
+                    highlightsPrompt = highlightsPrompt,
+                    normalizePrompt = normalizePrompt,
+                ),
             )
             if (content.isBlank()) {
                 AiResult.Error("Модель вернула пустой ответ. Попробуйте ещё раз.")

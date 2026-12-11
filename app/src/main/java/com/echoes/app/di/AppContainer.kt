@@ -12,7 +12,8 @@ import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.data.db.EchoesDatabase
 import com.echoes.app.core.data.settings.echoesSettingsDataStore
-import com.echoes.app.core.transcription.gigaam.GigaAmModelManager
+import com.echoes.app.core.transcription.local.SttModelManager
+import com.echoes.app.core.update.UpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,14 +43,15 @@ class AppContainer(context: Context) {
         keyAlias = "echoes_stt_key",
     )
     val sttClient: SttClient = SttClient(speechSettingsRepository)
-    val gigaAmModelManager: GigaAmModelManager = GigaAmModelManager(appContext, appScope)
+    val sttModelManager: SttModelManager = SttModelManager(appContext, appScope)
+    val updateChecker: UpdateChecker = UpdateChecker(appScope)
     val recordingController: RecordingController = RecordingController(
         context = appContext,
         sessionRepository = sessionRepository,
         settingsRepository = settingsRepository,
         speechRepository = speechSettingsRepository,
         sttClient = sttClient,
-        modelManager = gigaAmModelManager,
+        modelManager = sttModelManager,
         scope = appScope,
     )
 
@@ -62,5 +64,6 @@ class AppContainer(context: Context) {
                 ).forEach { path -> runCatching { File(path).delete() } }
             }
         }
+        updateChecker.check()
     }
 }

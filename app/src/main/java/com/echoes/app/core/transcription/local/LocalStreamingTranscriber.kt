@@ -1,4 +1,4 @@
-package com.echoes.app.core.transcription.gigaam
+package com.echoes.app.core.transcription.local
 
 import com.echoes.app.core.transcription.StreamingTranscriber
 import com.echoes.app.core.transcription.TranscriptionEvent
@@ -14,14 +14,13 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.abs
 
 /**
- * GigaAM is a non-streaming model: it decodes whole chunks. Live preview uses
- * short 6-10 s chunks for low latency; the final text is re-decoded in 30 s
- * chunks after the recording stops.
+ * Local models are non-streaming: the preview decodes whole 4-6 s chunks cut at
+ * silence, then the recording is re-decoded in 30 s chunks after the stop.
  */
-class GigaAmStreamingTranscriber(
+class LocalStreamingTranscriber(
+    private val model: LocalSttModel,
     private val modelDir: File,
     private val scope: CoroutineScope,
 ) : StreamingTranscriber {
@@ -37,12 +36,12 @@ class GigaAmStreamingTranscriber(
     private var processedSamples = 0L
     @Volatile
     private var closed = false
-    private var recognizer: GigaAmRecognizer? = null
+    private var recognizer: LocalRecognizer? = null
     private var worker: Job? = null
 
     override suspend fun start(language: String) {
         recognizer = withContext(Dispatchers.Default) {
-            GigaAmRecognizer(modelDir)
+            LocalRecognizer(model, modelDir, language)
         }
         closed = false
         worker = scope.launch(Dispatchers.Default) {

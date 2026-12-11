@@ -46,6 +46,24 @@ interface SessionDao {
     @Query("SELECT * FROM ai_insights WHERE sessionId = :sessionId ORDER BY createdAt")
     fun observeInsights(sessionId: String): Flow<List<InsightEntity>>
 
+    @Query("SELECT * FROM session_takes WHERE sessionId = :sessionId ORDER BY takeIndex")
+    fun observeTakes(sessionId: String): Flow<List<TakeEntity>>
+
+    @Query("SELECT * FROM session_takes WHERE sessionId = :sessionId ORDER BY takeIndex")
+    suspend fun getTakes(sessionId: String): List<TakeEntity>
+
+    @Query("SELECT audioPath FROM session_takes WHERE sessionId = :sessionId")
+    suspend fun takeAudioPaths(sessionId: String): List<String?>
+
+    @Upsert
+    suspend fun upsertTake(take: TakeEntity)
+
+    @Query("DELETE FROM session_takes WHERE id = :id")
+    suspend fun deleteTake(id: String)
+
+    @Query("UPDATE session_takes SET text = :text, audioPath = :audioPath WHERE id = :id")
+    suspend fun updateTakeText(id: String, text: String, audioPath: String?)
+
     @Query("SELECT * FROM recording_sessions WHERE id = :id")
     suspend fun getSession(id: String): SessionEntity?
 
@@ -84,6 +102,12 @@ interface SessionDao {
 
     @Query("UPDATE recording_sessions SET deletedAt = NULL WHERE id = :id")
     suspend fun restore(id: String)
+
+    @Query("UPDATE recording_sessions SET text = :text WHERE id = :id")
+    suspend fun updateText(id: String, text: String)
+
+    @Query("UPDATE session_takes SET audioPath = NULL WHERE sessionId = :id")
+    suspend fun clearTakeAudio(id: String)
 
     @Query("UPDATE recording_sessions SET audioPath = NULL WHERE id = :id")
     suspend fun clearAudio(id: String)

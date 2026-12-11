@@ -26,11 +26,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -68,8 +70,11 @@ import com.echoes.app.core.ai.AiAction
 import com.echoes.app.core.ai.AiClient
 import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SessionRepository
+import com.echoes.app.core.data.SettingsRepository
+import com.echoes.app.core.model.InsightContent
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
+import com.echoes.app.core.model.Settings
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -86,21 +91,25 @@ import kotlin.math.max
 @Composable
 fun DetailScreen(
     sessionRepository: SessionRepository,
+    settingsRepository: SettingsRepository,
     aiClient: AiClient,
     aiSettingsRepository: AiSettingsRepository,
     sessionId: String,
     onBack: () -> Unit,
+    onContinue: () -> Unit,
 ) {
     val viewModel: DetailViewModel = viewModel(
         factory = DetailViewModel.factory(sessionRepository, sessionId),
     )
     val session by viewModel.session.collectAsStateWithLifecycle()
+    val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = Settings())
     val context = LocalContext.current
     val copied = stringResource(R.string.copied)
 
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
     var deleteOpen by remember { mutableStateOf(false) }
+    var deleteAudioOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
     var aiHandoff by remember { mutableStateOf<AiAction?>(null) }
     var aiResult by remember { mutableStateOf<AiAction?>(null) }
@@ -211,12 +220,76 @@ fun DetailScreen(
                         )
                     }
 
-                    val audioPath = current.audioPath
-                    if (audioPath != null && File(audioPath).exists()) {
-                        AudioPlayer(
-                            path = audioPath,
-                            modifier = Modifier.padding(top = 14.dp),
-                        )
+                    if (current.status == SessionStatus.FINAL) {
+                        TextButton(
+                            onClick = onContinue,
+                            modifier = Modifier.padding(top = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.continue_recording))
+                        }
+                    }
+
+                    val takes = current.takes
+                    val audioExists = takes.any { it.audioPath?.let { path -> File(path).exists() } == true }
+                    if (takes.size > 1) {
+                        takes.forEachIndexed { position, take ->
+                            Text(
+                                text = buildString {
+                                    append(context.getString(R.string.take_label, position + 1))
+                                    if (take.durationMs > 0) {
+                                        append(" · ")
+                                        append(formatDuration(take.durationMs))
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 14.dp),
+                            )
+                            val takeAudio = take.audioPath
+                            if (takeAudio != null && File(takeAudio).exists()) {
+                                AudioPlayer(
+                                    path = takeAudio,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                            Text(
+                                text = take.text.ifBlank { context.getString(R.string.detail_no_text) },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    } else {
+                        val audioPath = current.audioPath
+                        if (audioPath != null && File(audioPath).exists()) {
+                            AudioPlayer(
+                                path = audioPath,
+                                modifier = Modifier.padding(top = 14.dp),
+                            )
+                        }
+                    }
+
+                    if (audioExists) {
+                        TextButton(
+                            onClick = { deleteAudioOpen = true },
+                            modifier = Modifier.padding(top = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.delete_audio))
+                        }
                     }
 
                     Row(
@@ -290,32 +363,100 @@ fun DetailScreen(
                         }
                     }
 
-                    Row(
+                    AiButton(
+                        icon = Icons.Rounded.AutoFixHigh,
+                        label = stringResource(R.string.normalize_action),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 22.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(top = 8.dp),
                     ) {
-                        Text(
-                            text = context.getString(R.string.detail_transcript).uppercase(),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "$words ${pluralWords(words)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (aiSettingsRepository.read().isConfigured) {
+                            aiResult = AiAction.NORMALIZE
+                        } else {
+                            aiHandoff = AiAction.NORMALIZE
+                        }
                     }
 
-                    Text(
-                        text = current.text.ifBlank {
-                            context.getString(R.string.detail_no_text)
-                        },
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                    current.insights.forEach { insight ->
+                        when (val content = insight.content) {
+                            is InsightContent.Summary -> {
+                                Text(
+                                    text = stringResource(R.string.ai_summary).uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 18.dp),
+                                )
+                                Text(
+                                    text = content.text,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+
+                            is InsightContent.Highlights -> {
+                                Text(
+                                    text = stringResource(R.string.ai_highlights).uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 18.dp),
+                                )
+                                content.points.forEach { point ->
+                                    Text(
+                                        text = "• $point",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                                if (content.tasks.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.insight_tasks),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 10.dp),
+                                    )
+                                    content.tasks.forEach { task ->
+                                        Text(
+                                            text = "• $task",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (takes.size <= 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 22.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = context.getString(R.string.detail_transcript).uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "$words ${pluralWords(words)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        Text(
+                            text = current.text.ifBlank {
+                                context.getString(R.string.detail_no_text)
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                     Spacer(Modifier.height(28.dp))
                 }
             }
@@ -377,10 +518,42 @@ fun DetailScreen(
         )
     }
 
+    if (deleteAudioOpen) {
+        val removed = stringResource(R.string.audio_removed)
+        AlertDialog(
+            onDismissRequest = { deleteAudioOpen = false },
+            title = { Text(stringResource(R.string.delete_audio_title)) },
+            text = { Text(stringResource(R.string.delete_audio_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteAudioOpen = false
+                        viewModel.deleteAudio {
+                            Toast.makeText(context, removed, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete_audio),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteAudioOpen = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     aiHandoff?.let { action ->
         AiHandoffSheet(
             action = action,
             transcript = session?.text.orEmpty(),
+            summaryPrompt = settings.summaryPrompt,
+            highlightsPrompt = settings.highlightsPrompt,
+            normalizePrompt = settings.normalizePrompt,
             onDismiss = { aiHandoff = null },
         )
     }
@@ -390,6 +563,15 @@ fun DetailScreen(
             action = action,
             transcript = session?.text.orEmpty(),
             aiClient = aiClient,
+            summaryPrompt = settings.summaryPrompt,
+            highlightsPrompt = settings.highlightsPrompt,
+            normalizePrompt = settings.normalizePrompt,
+            onSave = { text -> viewModel.saveInsight(action, text) },
+            onApply = if (action == AiAction.NORMALIZE) {
+                { text -> viewModel.applyNormalizedText(text) }
+            } else {
+                null
+            },
             onDismiss = { aiResult = null },
             onHandoff = {
                 aiResult = null

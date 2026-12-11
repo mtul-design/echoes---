@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +51,8 @@ import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.core.update.UpdateChecker
+import com.echoes.app.core.update.UpdateState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.MicButton
@@ -60,6 +64,7 @@ fun HomeScreen(
     sessionRepository: SessionRepository,
     settingsRepository: SettingsRepository,
     recordingController: RecordingController,
+    updateChecker: UpdateChecker,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onOpenSession: (String) -> Unit,
@@ -73,10 +78,12 @@ fun HomeScreen(
     val recordingState by recordingController.state.collectAsStateWithLifecycle()
     val recordingElapsed by recordingController.elapsedMs.collectAsStateWithLifecycle()
     val recordingPreparing by recordingController.preparing.collectAsStateWithLifecycle()
+    val updateState by updateChecker.state.collectAsStateWithLifecycle()
     val showRecordingBanner = recordingPreparing ||
         recordingState is RecordingState.Recording ||
         recordingState is RecordingState.Paused
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val context = LocalContext.current
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -160,6 +167,48 @@ fun HomeScreen(
                         Spacer(Modifier.weight(1f))
                         Text(
                             text = stringResource(R.string.return_to_recording),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            (updateState as? UpdateState.Available)?.let { update ->
+                GlassSurface(
+                    onClick = {
+                        val url = update.info.apkUrl ?: update.info.pageUrl
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(url),
+                                ),
+                            )
+                        }
+                    },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.update_banner, update.info.version),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(R.string.update_open),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )

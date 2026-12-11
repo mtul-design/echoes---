@@ -97,7 +97,15 @@ class SettingsViewModel(
     fun setTranscriptionMode(mode: TranscriptionMode) =
         update { it.copy(transcriptionMode = mode) }
 
+    fun setSttModel(id: String) = update { it.copy(sttModelId = id) }
+
     fun setMicGain(gain: Float) = update { it.copy(micGain = gain.coerceIn(0.5f, 1.5f)) }
+
+    fun setSummaryPrompt(value: String) = update { it.copy(summaryPrompt = value) }
+
+    fun setHighlightsPrompt(value: String) = update { it.copy(highlightsPrompt = value) }
+
+    fun setNormalizePrompt(value: String) = update { it.copy(normalizePrompt = value) }
 
     fun addConnection(name: String, baseUrl: String, apiKey: String, model: String) =
         addConnection(aiRepository, _ai, name, baseUrl, apiKey, model)

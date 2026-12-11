@@ -5,6 +5,7 @@ import com.echoes.app.core.data.db.EchoesDatabase
 import com.echoes.app.core.data.db.InsightEntity
 import com.echoes.app.core.data.db.SegmentEntity
 import com.echoes.app.core.data.db.SessionDao
+import com.echoes.app.core.data.db.TakeEntity
 import com.echoes.app.core.data.db.TranscriptEntity
 import com.echoes.app.core.data.db.toDomain
 import com.echoes.app.core.data.db.toEntity
@@ -14,6 +15,7 @@ import com.echoes.app.core.model.Segment
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.core.model.SessionTake
 import com.echoes.app.core.model.SortOrder
 import com.echoes.app.core.model.Transcript
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,9 +46,13 @@ class SessionRepository(
             if (session == null) {
                 flowOf(null)
             } else {
-                combine(dao.observeTranscript(id), dao.observeInsights(id)) { transcript, insights ->
-                    transcript to insights
-                }.flatMapLatest { (transcript, insights) ->
+                combine(
+                    dao.observeTranscript(id),
+                    dao.observeInsights(id),
+                    dao.observeTakes(id),
+                ) { transcript, insights, takes ->
+                    Triple(transcript, insights, takes)
+                }.flatMapLatest { (transcript, insights, takes) ->
                     val segments = if (transcript == null) {
                         flowOf(emptyList<SegmentEntity>())
                     } else {
@@ -56,6 +62,7 @@ class SessionRepository(
                         session.toDomain(
                             transcript = transcript?.toDomain(entities.map { it.toDomain() }),
                             insights = insights.mapNotNull { it.toDomain() },
+                            takes = takes.map { it.toDomain() },
                         )
                     }
                 }
@@ -78,21 +85,45 @@ class SessionRepository(
         audioPath: String?,
         transcript: Transcript,
         segments: List<Segment>,
+        takeId: String? = null,
     ) {
         database.withTransaction {
             val existing = dao.getSession(sessionId) ?: return@withTransaction
+            val takes = if (takeId != null) {
+                val take = dao.getTakes(sessionId).firstOrNull { it.id == takeId }
+                if (take != null) {
+                    dao.upsertTake(take.copy(text = text, durationMs = durationMs, audioPath = audioPath))
+                }
+                dao.getTakes(sessionId)
+            } else {
+                emptyList()
+            }
             dao.upsertSession(
-                existing.copy(
-                    text = text,
-                    durationMs = durationMs,
-                    audioPath = audioPath,
-                    revision = transcript.revision,
-                ),
+                if (takeId != null) {
+                    existing.copy(
+                        text = joinTakeTexts(takes),
+                        durationMs = takes.sumOf { it.durationMs },
+                        audioPath = takes.firstOrNull { !it.audioPath.isNullOrBlank() }?.audioPath,
+                        revision = transcript.revision,
+                    )
+                } else {
+                    existing.copy(
+                        text = text,
+                        durationMs = durationMs,
+                        audioPath = audioPath,
+                        revision = transcript.revision,
+                    )
+                },
             )
             dao.upsertTranscript(transcript.toEntity())
             dao.deleteSegments(transcript.id)
             dao.insertSegments(segments.map { it.toEntity() })
         }
+    }
+
+    suspend fun getSession(id: String): Session? {
+        val entity = dao.getSession(id) ?: return null
+        return entity.toDomain(takes = dao.getTakes(id).map { it.toDomain() })
     }
 
     suspend fun saveFinal(sessionId: String, finalTranscript: Transcript, segments: List<Segment>) {
@@ -128,6 +159,104 @@ class SessionRepository(
         dao.upsertInsight(insight.toEntity())
     }
 
+    suspend fun upsertTake(take: SessionTake) = dao.upsertTake(take.toEntity())
+
+    fun observeTakes(sessionId: String): Flow<List<SessionTake>> =
+        dao.observeTakes(sessionId).map { takes -> takes.map { it.toDomain() } }
+
+    suspend fun updateTakeDraft(
+        sessionId: String,
+        takeId: String,
+        text: String,
+        durationMs: Long,
+        audioPath: String?,
+    ) {
+        database.withTransaction {
+            val take = dao.getTakes(sessionId).firstOrNull { it.id == takeId } ?: return@withTransaction
+            dao.upsertTake(take.copy(text = text, durationMs = durationMs, audioPath = audioPath))
+            val existing = dao.getSession(sessionId) ?: return@withTransaction
+            val takes = dao.getTakes(sessionId)
+            dao.upsertSession(
+                existing.copy(
+                    text = joinTakeTexts(takes),
+                    durationMs = takes.sumOf { it.durationMs },
+                    audioPath = takes.firstOrNull { !it.audioPath.isNullOrBlank() }?.audioPath,
+                ),
+            )
+        }
+    }
+
+    suspend fun saveTakeFinal(
+        sessionId: String,
+        takeId: String,
+        takeText: String,
+        takeDurationMs: Long,
+        finalTranscript: Transcript,
+        segments: List<Segment>,
+    ) {
+        database.withTransaction {
+            val existing = dao.getSession(sessionId) ?: return@withTransaction
+            val revision = existing.revision + 1
+            val transcript = finalTranscript.copy(revision = revision)
+            dao.upsertTranscript(transcript.toEntity())
+            dao.deleteSegments(transcript.id)
+            dao.insertSegments(segments.map { it.toEntity() })
+            val take = dao.getTakes(sessionId).firstOrNull { it.id == takeId }
+            if (take != null) {
+                dao.upsertTake(
+                    take.copy(
+                        text = takeText,
+                        durationMs = takeDurationMs,
+                        audioPath = take.audioPath,
+                    ),
+                )
+            }
+            val takes = dao.getTakes(sessionId)
+            dao.upsertSession(
+                existing.copy(
+                    status = SessionStatus.FINAL.name,
+                    engine = transcript.engineId,
+                    revision = revision,
+                    text = joinTakeTexts(takes),
+                    durationMs = takes.sumOf { it.durationMs },
+                    audioPath = takes.firstOrNull { !it.audioPath.isNullOrBlank() }?.audioPath,
+                ),
+            )
+        }
+    }
+
+    suspend fun deleteTake(sessionId: String, takeId: String) {
+        database.withTransaction {
+            dao.deleteTake(takeId)
+            val existing = dao.getSession(sessionId) ?: return@withTransaction
+            val takes = dao.getTakes(sessionId)
+            dao.upsertSession(
+                existing.copy(
+                    text = joinTakeTexts(takes),
+                    durationMs = takes.sumOf { it.durationMs },
+                    audioPath = takes.firstOrNull { !it.audioPath.isNullOrBlank() }?.audioPath,
+                ),
+            )
+        }
+    }
+
+    suspend fun clearTakeAudio(sessionId: String, takeId: String) {
+        database.withTransaction {
+            val take = dao.getTakes(sessionId).firstOrNull { it.id == takeId } ?: return@withTransaction
+            dao.upsertTake(take.copy(audioPath = null))
+            val existing = dao.getSession(sessionId) ?: return@withTransaction
+            val takes = dao.getTakes(sessionId)
+            dao.upsertSession(
+                existing.copy(
+                    audioPath = takes.firstOrNull { !it.audioPath.isNullOrBlank() }?.audioPath,
+                ),
+            )
+        }
+    }
+
+    private fun joinTakeTexts(takes: List<TakeEntity>): String =
+        takes.map { it.text.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+
     suspend fun rename(id: String, title: String) = dao.rename(id, title)
 
     suspend fun trash(id: String, at: Long = System.currentTimeMillis()) = dao.softDelete(id, at)
@@ -136,19 +265,38 @@ class SessionRepository(
 
     suspend fun restore(id: String) = dao.restore(id)
 
-    suspend fun clearAudio(id: String) = dao.clearAudio(id)
+    suspend fun clearAudio(id: String) {
+        val paths = buildList {
+            dao.getSession(id)?.audioPath?.let(::add)
+            addAll(dao.takeAudioPaths(id).filterNotNull())
+        }
+        dao.clearTakeAudio(id)
+        dao.clearAudio(id)
+        paths.forEach { path -> runCatching { File(path).delete() } }
+    }
+
+    suspend fun updateText(id: String, text: String) = database.withTransaction {
+        val takes = dao.getTakes(id)
+        if (takes.size == 1) {
+            dao.updateTakeText(takes.first().id, text, takes.first().audioPath)
+        }
+        dao.updateText(id, text)
+    }
 
     suspend fun purge(id: String) {
         val session = dao.getSession(id)
+        val takes = dao.getTakes(id)
         dao.hardDelete(id)
         session?.audioPath?.let { path -> runCatching { File(path).delete() } }
+        takes.mapNotNull { it.audioPath }.forEach { path -> runCatching { File(path).delete() } }
     }
 
     suspend fun purgeExpired(now: Long, ttlMs: Long): List<String> = database.withTransaction {
         val cutoff = now - ttlMs
         val expired = dao.expiredSessions(cutoff)
+        val takePaths = expired.flatMap { dao.takeAudioPaths(it.id).filterNotNull() }
         dao.purgeExpired(cutoff)
-        expired.mapNotNull { it.audioPath }
+        expired.mapNotNull { it.audioPath } + takePaths
     }
 
     suspend fun transcriptCount(sessionId: String): Int = dao.transcriptCount(sessionId)

@@ -8,6 +8,7 @@ import com.echoes.app.core.data.db.EchoesDatabase
 import com.echoes.app.core.model.Segment
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
+import com.echoes.app.core.model.SessionTake
 import com.echoes.app.core.model.SortOrder
 import com.echoes.app.core.model.Transcript
 import kotlinx.coroutines.flow.first
@@ -157,6 +158,29 @@ class SessionRepositoryTest {
         repository.clearAudio("s1")
 
         assertNull(repository.observeSession("s1").first()!!.audioPath)
+    }
+
+    @Test
+    fun appendedTake_joinsTextsAndKeepsFirstAudio() = runTest {
+        repository.createDraft(session(), transcript(), segments("t1"))
+        repository.upsertTake(SessionTake("take1", "s1", 1, "/tmp/s1.m4a", 60_000, "Привет мир", 1_000))
+        repository.upsertTake(SessionTake("take2", "s1", 2, "/tmp/s1-b.m4a", 0, "", 2_000))
+
+        repository.saveTakeFinal(
+            sessionId = "s1",
+            takeId = "take2",
+            takeText = "Вторая часть",
+            takeDurationMs = 30_000,
+            finalTranscript = transcript(id = "t2", revision = 2, engine = "GigaAM · локально")
+                .copy(status = SessionStatus.FINAL),
+            segments = segments("t2"),
+        )
+
+        val detail = repository.observeSession("s1").first { it?.takes?.size == 2 }!!
+        assertEquals("Привет мир\n\nВторая часть", detail.text)
+        assertEquals(90_000, detail.durationMs)
+        assertEquals("/tmp/s1.m4a", detail.audioPath)
+        assertEquals(2, detail.takes.size)
     }
 
     private fun session(

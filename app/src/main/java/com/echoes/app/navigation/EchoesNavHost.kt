@@ -21,10 +21,13 @@ private object Routes {
     const val HISTORY = "history"
     const val SETTINGS = "settings"
     const val TRASH = "trash"
-    const val RECORD = "record"
+    const val RECORD = "record?sessionId={sessionId}"
     const val DETAIL = "detail/{sessionId}"
 
     fun detail(sessionId: String) = "detail/$sessionId"
+
+    fun record(sessionId: String? = null) =
+        if (sessionId == null) "record" else "record?sessionId=$sessionId"
 }
 
 @Composable
@@ -40,17 +43,28 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 sessionRepository = container.sessionRepository,
                 settingsRepository = container.settingsRepository,
                 recordingController = container.recordingController,
+                updateChecker = container.updateChecker,
                 onHistory = { navController.navigate(Routes.HISTORY) },
                 onSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenSession = { navController.navigate(Routes.detail(it)) },
-                onStartRecording = { navController.navigate(Routes.RECORD) },
-                onReturnToRecording = { navController.navigate(Routes.RECORD) },
+                onStartRecording = { navController.navigate(Routes.record()) },
+                onReturnToRecording = { navController.navigate(Routes.record()) },
             )
         }
 
-        composable(Routes.RECORD) {
+        composable(
+            route = Routes.RECORD,
+            arguments = listOf(
+                navArgument("sessionId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { entry ->
             RecordScreen(
                 container = container,
+                appendSessionId = entry.arguments?.getString("sessionId"),
                 onDone = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 onMinimize = { navController.popBackStack() },
             )
@@ -72,7 +86,8 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 aiModelsRepository = container.aiClient,
                 speechSettingsRepository = container.speechSettingsRepository,
                 speechModelsRepository = container.aiClient,
-                modelManager = container.gigaAmModelManager,
+                modelManager = container.sttModelManager,
+                updateChecker = container.updateChecker,
                 onBack = { navController.popBackStack() },
                 onOpenTrash = { navController.navigate(Routes.TRASH) },
             )
@@ -91,10 +106,16 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
         ) { entry ->
             DetailScreen(
                 sessionRepository = container.sessionRepository,
+                settingsRepository = container.settingsRepository,
                 aiClient = container.aiClient,
                 aiSettingsRepository = container.aiSettingsRepository,
                 sessionId = entry.arguments?.getString("sessionId").orEmpty(),
                 onBack = { navController.popBackStack() },
+                onContinue = {
+                    navController.navigate(
+                        Routes.record(entry.arguments?.getString("sessionId")),
+                    )
+                },
             )
         }
     }

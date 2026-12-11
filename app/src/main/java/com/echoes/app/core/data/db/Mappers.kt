@@ -7,6 +7,7 @@ import com.echoes.app.core.model.Segment
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.core.model.SessionTake
 import com.echoes.app.core.model.Transcript
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,6 +15,7 @@ import org.json.JSONObject
 fun SessionEntity.toDomain(
     transcript: Transcript? = null,
     insights: List<Insight> = emptyList(),
+    takes: List<SessionTake> = emptyList(),
 ): Session = Session(
     id = id,
     title = title,
@@ -27,6 +29,27 @@ fun SessionEntity.toDomain(
     text = text,
     transcript = transcript,
     insights = insights,
+    takes = takes,
+)
+
+fun TakeEntity.toDomain(): SessionTake = SessionTake(
+    id = id,
+    sessionId = sessionId,
+    index = takeIndex,
+    audioPath = audioPath,
+    durationMs = durationMs,
+    text = text,
+    createdAt = createdAt,
+)
+
+fun SessionTake.toEntity(): TakeEntity = TakeEntity(
+    id = id,
+    sessionId = sessionId,
+    takeIndex = index,
+    audioPath = audioPath,
+    durationMs = durationMs,
+    text = text,
+    createdAt = createdAt,
 )
 
 fun SessionRow.toSummary(): SessionSummary = SessionSummary(

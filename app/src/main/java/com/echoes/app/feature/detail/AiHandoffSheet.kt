@@ -51,19 +51,34 @@ private val KNOWN_AI_APPS = listOf(
 fun AiHandoffSheet(
     action: AiAction,
     transcript: String,
+    summaryPrompt: String = "",
+    highlightsPrompt: String = "",
+    normalizePrompt: String = "",
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val packageManager = context.packageManager
     val actionLabel = stringResource(
-        if (action == AiAction.SUMMARY) R.string.ai_summary else R.string.ai_highlights,
+        when (action) {
+            AiAction.SUMMARY -> R.string.ai_summary
+            AiAction.HIGHLIGHTS -> R.string.ai_highlights
+            AiAction.NORMALIZE -> R.string.ai_normalize
+        },
     )
     val installed = remember {
         KNOWN_AI_APPS
             .filter { packageManager.getLaunchIntentForPackage(it.packageName) != null }
             .distinctBy { it.label }
     }
-    val prompt = remember(action, transcript) { buildAiPrompt(action, transcript) }
+    val prompt = remember(action, transcript, summaryPrompt, highlightsPrompt, normalizePrompt) {
+        buildAiPrompt(
+            action = action,
+            transcript = transcript,
+            summaryPrompt = summaryPrompt,
+            highlightsPrompt = highlightsPrompt,
+            normalizePrompt = normalizePrompt,
+        )
+    }
     val copiedMessage = stringResource(R.string.ai_copied)
 
     fun copyPrompt() {

@@ -51,6 +51,10 @@ data class Settings(
     val micGain: Float = 1f,
     val transcriptionMode: TranscriptionMode = TranscriptionMode.BUILT_IN,
     val audioAsked: Boolean = false,
+    val sttModelId: String = "gigaam-v3",
+    val summaryPrompt: String = "",
+    val highlightsPrompt: String = "",
+    val normalizePrompt: String = "",
 )
 
 data class Session(
@@ -66,6 +70,17 @@ data class Session(
     val text: String,
     val transcript: Transcript? = null,
     val insights: List<Insight> = emptyList(),
+    val takes: List<SessionTake> = emptyList(),
+)
+
+data class SessionTake(
+    val id: String,
+    val sessionId: String,
+    val index: Int,
+    val audioPath: String?,
+    val durationMs: Long,
+    val text: String,
+    val createdAt: Long,
 )
 
 data class SessionSummary(

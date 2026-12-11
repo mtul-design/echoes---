@@ -3,7 +3,6 @@ package com.echoes.app.feature.detail
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,17 +42,31 @@ fun AiResultSheet(
     action: AiAction,
     transcript: String,
     aiClient: AiClient,
+    summaryPrompt: String = "",
+    highlightsPrompt: String = "",
+    normalizePrompt: String = "",
+    onSave: ((String) -> Unit)? = null,
+    onApply: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
     onHandoff: () -> Unit,
 ) {
     val context = LocalContext.current
     var result by remember { mutableStateOf<AiResult?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    var saved by remember { mutableStateOf(false) }
     val copied = stringResource(R.string.ai_result_copied)
+    val savedText = stringResource(R.string.insight_saved)
 
     LaunchedEffect(action, transcript, attempt) {
         result = null
-        result = aiClient.generate(action, transcript)
+        saved = false
+        result = aiClient.generate(
+            action = action,
+            transcript = transcript,
+            summaryPrompt = summaryPrompt,
+            highlightsPrompt = highlightsPrompt,
+            normalizePrompt = normalizePrompt,
+        )
     }
 
     ModalBottomSheet(
@@ -69,7 +82,11 @@ fun AiResultSheet(
         ) {
             Text(
                 text = stringResource(
-                    if (action == AiAction.SUMMARY) R.string.ai_summary else R.string.ai_highlights,
+                    when (action) {
+                        AiAction.SUMMARY -> R.string.ai_summary
+                        AiAction.HIGHLIGHTS -> R.string.ai_highlights
+                        AiAction.NORMALIZE -> R.string.ai_normalize
+                    },
                 ),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -107,6 +124,34 @@ fun AiResultSheet(
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (onApply != null) {
+                            TextButton(
+                                onClick = {
+                                    onApply(current.text)
+                                    onDismiss()
+                                },
+                            ) { Text(stringResource(R.string.ai_apply)) }
+                        }
+                        if (onSave != null) {
+                            TextButton(
+                                onClick = {
+                                    onSave(current.text)
+                                    saved = true
+                                    Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
+                                },
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (saved) R.string.insight_saved_short else R.string.save,
+                                    ),
+                                )
+                            }
+                        }
+                        TextButton(onClick = { attempt++ }) {
+                            Text(stringResource(R.string.ai_regenerate))
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(

@@ -1,4 +1,4 @@
-package com.echoes.app.core.transcription.gigaam
+package com.echoes.app.core.transcription.local
 
 import com.echoes.app.core.audio.WavChunker
 import com.echoes.app.core.audio.WavPcmReader
@@ -7,12 +7,14 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Final offline pass: 30 s chunks give GigaAM more context than the live preview.
+ * Final offline pass: 30 s chunks give local models more context than the live preview.
  */
-object GigaAmFileTranscriber {
+object LocalFileTranscriber {
     suspend fun transcribe(
+        model: LocalSttModel,
         modelDir: File,
         wav: File,
+        language: String,
         onProgress: (done: Int, total: Int) -> Unit,
     ): String = withContext(Dispatchers.Default) {
         val parts = WavChunker.split(
@@ -21,7 +23,7 @@ object GigaAmFileTranscriber {
             maxDurationMs = 30_000,
             minDurationMs = 20_000,
         )
-        val recognizer = GigaAmRecognizer(modelDir)
+        val recognizer = LocalRecognizer(model, modelDir, language)
         try {
             val texts = mutableListOf<String>()
             parts.forEachIndexed { index, part ->

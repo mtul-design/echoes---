@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -98,6 +99,7 @@ import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.ShimmerBricks
+import com.echoes.app.ui.components.SwitchRow
 import com.echoes.app.ui.components.Waveform
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
@@ -105,11 +107,13 @@ import com.echoes.app.ui.pluralWords
 import com.echoes.app.ui.wordCount
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecordScreen(
     container: AppContainer,
+    appendSessionId: String? = null,
     onDone: () -> Unit,
     onMinimize: () -> Unit,
 ) {
@@ -128,6 +132,8 @@ fun RecordScreen(
     val finishSheet by controller.finishSheet.collectAsStateWithLifecycle()
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
+    val modelStates by container.sttModelManager.states.collectAsStateWithLifecycle()
+    val modelState = modelStates[settings.sttModelId]
     val cloudTranscription = settings.transcriptionMode == TranscriptionMode.API &&
         remember { container.speechSettingsRepository.read().isConfigured }
     val previewScroll = rememberScrollState()
@@ -163,6 +169,8 @@ fun RecordScreen(
                 language = current.language,
                 micGain = current.micGain,
                 useLocalModel = current.transcriptionMode == TranscriptionMode.BUILT_IN,
+                modelId = current.sttModelId,
+                appendTo = appendSessionId,
             )
         }
     }
@@ -400,7 +408,7 @@ fun RecordScreen(
                 if (showPreview) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Top,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         val preview = buildAnnotatedString {
                             if (fullText.isNotBlank()) append(fullText.takeLast(2_000))
@@ -491,7 +499,15 @@ fun RecordScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = if (preparing) {
-                                stringResource(R.string.preparing_recording)
+                                val progress = modelState
+                                if (progress?.downloading == true) {
+                                    stringResource(
+                                        R.string.stt_download_progress,
+                                        (progress.progress * 100).roundToInt(),
+                                    )
+                                } else {
+                                    stringResource(R.string.preparing_recording)
+                                }
                             } else if (!settings.liveText && isRecording) {
                                 stringResource(R.string.record_live_off_hint)
                             } else {
@@ -625,6 +641,17 @@ fun RecordScreen(
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 20.dp),
             ) {
+                SwitchRow(
+                    title = stringResource(R.string.save_audio),
+                    subtitle = stringResource(R.string.save_audio_sub),
+                    checked = settings.saveAudio,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            container.settingsRepository.update { it.copy(saveAudio = enabled) }
+                        }
+                    },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                 TextButton(
                     onClick = {
                         menuOpen = false
@@ -728,6 +755,8 @@ fun RecordScreen(
                         settings.language,
                         settings.micGain,
                         settings.transcriptionMode == TranscriptionMode.BUILT_IN,
+                        settings.sttModelId,
+                        appendSessionId,
                     )
                 }
             },

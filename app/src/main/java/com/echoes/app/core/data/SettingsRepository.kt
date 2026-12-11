@@ -51,6 +51,10 @@ class DataStoreSettingsRepository(
         transcriptionMode = this[Keys.transcriptionMode]
             .toEnum(TranscriptionMode.BUILT_IN),
         audioAsked = this[Keys.audioAsked] ?: false,
+        sttModelId = this[Keys.sttModelId] ?: "gigaam-v3",
+        summaryPrompt = this[Keys.summaryPrompt] ?: "",
+        highlightsPrompt = this[Keys.highlightsPrompt] ?: "",
+        normalizePrompt = this[Keys.normalizePrompt] ?: "",
     )
 
     private fun MutablePreferences.write(settings: Settings) {
@@ -64,6 +68,10 @@ class DataStoreSettingsRepository(
         this[Keys.micGain] = settings.micGain
         this[Keys.transcriptionMode] = settings.transcriptionMode.name
         this[Keys.audioAsked] = settings.audioAsked
+        this[Keys.sttModelId] = settings.sttModelId
+        this[Keys.summaryPrompt] = settings.summaryPrompt
+        this[Keys.highlightsPrompt] = settings.highlightsPrompt
+        this[Keys.normalizePrompt] = settings.normalizePrompt
     }
 
     private object Keys {
@@ -77,6 +85,10 @@ class DataStoreSettingsRepository(
         val micGain = floatPreferencesKey("mic_gain")
         val transcriptionMode = stringPreferencesKey("transcription_mode")
         val audioAsked = booleanPreferencesKey("audio_asked")
+        val sttModelId = stringPreferencesKey("stt_model_id")
+        val summaryPrompt = stringPreferencesKey("summary_prompt")
+        val highlightsPrompt = stringPreferencesKey("highlights_prompt")
+        val normalizePrompt = stringPreferencesKey("normalize_prompt")
     }
 }
 
