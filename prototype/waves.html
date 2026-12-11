@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ru" data-palette="mint">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ECHOES — волны</title>
+<style>
+  :root{
+    --bg:#08090E; --text:#F2F4F8;
+    --accent:#0FBFA0; --accent2:#74E7CB; --accent-rgb:15,191,160;
+    --wave-a:#0B9C86; --wave-b:#79EBD1; --wave-c:#FF8FA3;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    display:grid; place-items:center;
+    font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
+    overflow:hidden;
+  }
+  body::before{
+    content:""; position:fixed; inset:auto -20% -55% -20%; height:75%;
+    background:radial-gradient(closest-side, rgba(var(--accent-rgb),.16), transparent 72%);
+    filter:blur(40px); pointer-events:none;
+  }
+  .stage{width:min(920px,92vw); aspect-ratio:390/150; position:relative; z-index:1}
+  svg{width:100%; height:100%; display:block; overflow:visible}
+  .cap{
+    position:absolute; left:0; right:0; bottom:-40px; text-align:center;
+    font-size:11px; font-weight:600; letter-spacing:.18em; text-transform:uppercase;
+    color:rgba(242,244,248,.36);
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <svg id="viz" viewBox="0 0 390 150" preserveAspectRatio="none" role="img" aria-label="Анимация волн ECHOES">
+      <defs>
+        <linearGradient id="wvGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="var(--wave-a)"/>
+          <stop offset=".5" stop-color="var(--wave-b)"/>
+          <stop offset="1" stop-color="var(--wave-c)"/>
+        </linearGradient>
+        <linearGradient id="wvFade" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+          <stop offset=".05" stop-color="#fff" stop-opacity="1"/>
+          <stop offset=".95" stop-color="#fff" stop-opacity="1"/>
+          <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+        </linearGradient>
+        <mask id="wvMask" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="150">
+          <rect x="0" y="0" width="390" height="150" fill="url(#wvFade)"/>
+        </mask>
+        <filter id="wvGlow" filterUnits="userSpaceOnUse" x="-20" y="-40" width="430" height="230">
+          <feGaussianBlur stdDeviation="7"/>
+        </filter>
+      </defs>
+      <g id="vizG"></g>
+    </svg>
+    <div class="cap">Волны</div>
+  </div>
+<script>
+(function () {
+  const W = 390, H = 150, COUNT = 18, NS = 'http://www.w3.org/2000/svg';
+  const root = document.getElementById('vizG');
+  const state = { t: 0, level: 0.28, target: 0.6, last: performance.now() };
+
+  const group = document.createElementNS(NS, 'g');
+  group.setAttribute('mask', 'url(#wvMask)');
+  root.appendChild(group);
+
+  const glow = document.createElementNS(NS, 'path');
+  glow.setAttribute('fill', 'none');
+  glow.setAttribute('stroke', 'url(#wvGrad)');
+  glow.setAttribute('stroke-width', '6');
+  glow.setAttribute('stroke-linecap', 'round');
+  glow.setAttribute('filter', 'url(#wvGlow)');
+  glow.setAttribute('vector-effect', 'non-scaling-stroke');
+  group.appendChild(glow);
+
+  const paths = [];
+  for (let i = 0; i < COUNT; i++) {
+    const off = Math.abs(-1 + 2 * i / (COUNT - 1));
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'url(#wvGrad)');
+    p.setAttribute('stroke-width', (1.95 - 1.05 * off).toFixed(2));
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('vector-effect', 'non-scaling-stroke');
+    group.appendChild(p);
+    paths.push(p);
+  }
+
+  function draw() {
+    const base = H / 2;
+    const lvl = state.level;
+    const t = state.t;
+    const lv = Math.pow(lvl, 0.7);
+    const cy = base + Math.sin(t * 0.55) * 2 * lv;
+    const spread = 44;
+    const n = paths.length;
+
+    paths.forEach(function (p, i) {
+      const off = -1 + 2 * i / (n - 1);
+      const edge = Math.abs(off);
+      const ampF = 0.3 + 0.7 * Math.pow(1 - edge, 1.6);
+      const A = 30 * ampF * lv + 0.7;
+      let d = '';
+
+      for (let x = 0; x <= W; x += 5) {
+        const u = x / W;
+        const env = Math.pow(Math.sin(Math.PI * u), 1.15);
+        const ph = i * 0.14;
+        const y = cy + off * spread * env
+          + A * env * Math.sin(u * Math.PI * 2 * (1.3 + i * 0.02) + t * (0.85 + i * 0.02) + ph)
+          + A * 0.32 * env * Math.sin(u * Math.PI * 2 * (2.7 + i * 0.04) - t * 1.1 + ph * 1.4);
+        d += (x === 0 ? 'M' : 'L') + x + ' ' + y.toFixed(1) + ' ';
+      }
+
+      p.setAttribute('d', d);
+      p.setAttribute('opacity', Math.min(1, (0.07 + 0.93 * Math.pow(1 - edge, 1.6)) * (0.4 + 0.6 * lvl) * 1.25).toFixed(2));
+      if (i === Math.floor(n / 2)) {
+        glow.setAttribute('d', d);
+        glow.setAttribute('opacity', (0.1 + 0.24 * lvl).toFixed(2));
+      }
+    });
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - state.last) / 1000);
+    state.last = now;
+    state.t += dt;
+    if (Math.random() < dt * 1.1) state.target = 0.45 + Math.random() * 0.55;
+    state.level += (state.target - state.level) * (1 - Math.exp(-4 * dt));
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
