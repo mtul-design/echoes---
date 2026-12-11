@@ -756,7 +756,7 @@ private fun PaletteCard(
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(ui.accent2, ui.accent))),
+                        .background(Brush.linearGradient(listOf(ui.accent2, ui.accent, ui.accent3))),
                 )
                 Spacer(Modifier.width(9.dp))
                 Text(

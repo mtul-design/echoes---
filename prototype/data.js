@@ -1,9 +1,9 @@
 /* ECHOES — demo data, icons, palettes */
 const PALETTES = [
-  { id:'lavender', name:'Lavender',    a:'#7A5CFF', a2:'#B9A2FF', rgb:'122,92,255' },
-  { id:'mint',     name:'Mint',        a:'#0FBFA0', a2:'#74E7CB', rgb:'15,191,160' },
-  { id:'sunset',   name:'Sunset',      a:'#FF6B4F', a2:'#FFB39D', rgb:'255,107,79' },
-  { id:'graphite', name:'Graphite',    a:'#6E6A8A', a2:'#ABA6C4', rgb:'110,106,138' }
+  { id:'lavender', name:'Lavender',    a:'#7A5CFF', a2:'#B9A2FF', a3:'#FF6FB5', rgb:'122,92,255' },
+  { id:'mint',     name:'Mint',        a:'#0FBFA0', a2:'#74E7CB', a3:'#FF4FD8', rgb:'15,191,160' },
+  { id:'sunset',   name:'Sunset',      a:'#FF6B4F', a2:'#FFB39D', a3:'#FFD84D', rgb:'255,107,79' },
+  { id:'graphite', name:'Graphite',    a:'#6E6A8A', a2:'#ABA6C4', a3:'#ABA6C4', rgb:'110,106,138' }
 ];
 
 const ICON = {

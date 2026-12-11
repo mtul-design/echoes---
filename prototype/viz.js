@@ -21,8 +21,10 @@ function initViz() {
     '<defs>' +
       '<linearGradient id="wvGrad" x1="0" y1="0" x2="1" y2="0">' +
         '<stop offset="0" stop-color="var(--wave-a)"/>' +
-        '<stop offset=".5" stop-color="var(--wave-b)"/>' +
-        '<stop offset="1" stop-color="var(--wave-c)"/>' +
+        '<stop offset=".35" stop-color="var(--wave-b)"/>' +
+        '<stop offset=".6" stop-color="var(--wave-c)"/>' +
+        '<stop offset=".9" stop-color="var(--wave-a)"/>' +
+        '<stop offset="1" stop-color="var(--wave-a)" stop-opacity="0"/>' +
       '</linearGradient>' +
       '<linearGradient id="wvFade" x1="0" y1="0" x2="1" y2="0">' +
         '<stop offset="0" stop-color="#fff" stop-opacity="0"/>' +
@@ -52,8 +54,9 @@ function initViz() {
       '<linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">' +
         '<stop offset="0" stop-color="var(--accent)" stop-opacity="0"/>' +
         '<stop offset=".16" stop-color="var(--accent)"/>' +
-        '<stop offset=".5" stop-color="var(--accent2)"/>' +
-        '<stop offset=".84" stop-color="var(--accent)"/>' +
+        '<stop offset=".44" stop-color="var(--accent2)"/>' +
+        '<stop offset=".66" stop-color="var(--accent3)"/>' +
+        '<stop offset=".86" stop-color="var(--accent)"/>' +
         '<stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>' +
       '</linearGradient>' +
     '</defs>' +

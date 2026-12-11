@@ -1,7 +1,6 @@
 package com.echoes.app.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.echoes.app.core.model.VizStyle
+import com.echoes.app.ui.theme.LocalEchoesPalette
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -39,8 +40,7 @@ fun Waveform(
         }
     }
 
-    val accent = MaterialTheme.colorScheme.primary
-    val accent2 = MaterialTheme.colorScheme.secondary
+    val palette = LocalEchoesPalette.current
 
     Canvas(modifier) {
         val gated = ((level - 0.008f) / 0.12f).coerceIn(0f, 1f)
@@ -51,9 +51,21 @@ fun Waveform(
         }
         val pulse = 0.88f + 0.12f * sin(seconds * 2.3f)
         val lv = visual.pow(0.65f) * pulse
+        if (palette.accent3 != palette.accent2) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        palette.waveC.copy(alpha = 0.04f + 0.10f * lv),
+                        Color.Transparent,
+                    ),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    radius = size.height * 0.5f,
+                ),
+            )
+        }
         when (viz) {
-            VizStyle.WAVES -> drawWaves(lv, seconds, accent, accent2)
-            VizStyle.SPECTRUM -> drawSpectrum(lv, seconds, accent, accent2)
+            VizStyle.WAVES -> drawWaves(lv, seconds, palette.waveA, palette.waveB, palette.waveC)
+            VizStyle.SPECTRUM -> drawSpectrum(lv, seconds, palette.waveA, palette.waveB, palette.waveC)
         }
     }
 }
@@ -61,8 +73,9 @@ fun Waveform(
 private fun DrawScope.drawWaves(
     lv: Float,
     t: Float,
-    accent: Color,
-    accent2: Color,
+    waveA: Color,
+    waveB: Color,
+    waveC: Color,
 ) {
     val width = size.width
     val height = size.height
@@ -70,7 +83,7 @@ private fun DrawScope.drawWaves(
     val base = height / 2f + sin(t * 0.55f) * 2f * lv * scale
     val spread = 44f * scale
     val count = 18
-    val brush = waveBrush(width, accent, accent2)
+    val brush = waveBrush(width, waveA, waveB, waveC)
     val paths = ArrayList<Pair<Path, Float>>(count)
 
     repeat(count) { index ->
@@ -124,8 +137,9 @@ private fun DrawScope.drawWaves(
 private fun DrawScope.drawSpectrum(
     lv: Float,
     t: Float,
-    accent: Color,
-    accent2: Color,
+    waveA: Color,
+    waveB: Color,
+    waveC: Color,
 ) {
     val width = size.width
     val height = size.height
@@ -151,7 +165,7 @@ private fun DrawScope.drawSpectrum(
         path.lineTo(x, centerY + bar)
     }
 
-    val brush = waveBrush(width, accent, accent2)
+    val brush = waveBrush(width, waveA, waveB, waveC)
     drawPath(
         path = path,
         brush = brush,
@@ -165,12 +179,13 @@ private fun DrawScope.drawSpectrum(
     )
 }
 
-private fun waveBrush(width: Float, accent: Color, accent2: Color): Brush =
+private fun waveBrush(width: Float, waveA: Color, waveB: Color, waveC: Color): Brush =
     Brush.horizontalGradient(
         0f to Color.Transparent,
-        0.05f to accent,
-        0.5f to accent2,
-        0.95f to accent,
+        0.06f to waveA,
+        0.35f to waveB,
+        0.6f to waveC,
+        0.9f to waveA,
         1f to Color.Transparent,
         startX = 0f,
         endX = width,

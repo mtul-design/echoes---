@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-palette="mint">
+<html lang="ru" data-palette="lavender">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -7,62 +7,114 @@
 <style>
   :root{
     --bg:#08090E; --text:#F2F4F8;
-    --accent:#0FBFA0; --accent2:#74E7CB; --accent-rgb:15,191,160;
-    --wave-a:#0B9C86; --wave-b:#79EBD1; --wave-c:#FF8FA3;
+    --accent:#7A5CFF; --accent2:#B9A2FF; --accent3:#FF6FB5; --accent-rgb:122,92,255; --accent3-rgb:255,111,181;
+    --wave-a:#5936FF; --wave-b:#C9A7FF; --wave-c:#FF6FB5;
   }
+  html[data-palette=lavender]{--accent:#7A5CFF;--accent2:#B9A2FF;--accent3:#FF6FB5;--accent-rgb:122,92,255;--accent3-rgb:255,111,181;--wave-a:#5936FF;--wave-b:#C9A7FF;--wave-c:#FF6FB5}
+  html[data-palette=mint]{--accent:#0FBFA0;--accent2:#74E7CB;--accent3:#FF4FD8;--accent-rgb:15,191,160;--accent3-rgb:255,79,216;--wave-a:#0B9C86;--wave-b:#35D6FF;--wave-c:#A46BFF}
+  html[data-palette=sunset]{--accent:#FF6B4F;--accent2:#FFB39D;--accent3:#FFD84D;--accent-rgb:255,107,79;--accent3-rgb:255,216,77;--wave-a:#FF5A3C;--wave-b:#FF9F1C;--wave-c:#FFD84D}
+  html[data-palette=graphite]{--accent:#6E6A8A;--accent2:#ABA6C4;--accent3:#ABA6C4;--accent-rgb:110,106,138;--accent3-rgb:171,166,196;--wave-a:#6E6A8A;--wave-b:#ABA6C4;--wave-c:#6E6A8A}
   *{box-sizing:border-box}
   html,body{height:100%}
   body{
-    margin:0; background:var(--bg); color:var(--text);
+    margin:0; color:var(--text);
     display:grid; place-items:center;
     font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
     overflow:hidden;
+    background:
+      linear-gradient(135deg,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        color-mix(in srgb, var(--accent2) 4%, transparent) 50%,
+        color-mix(in srgb, var(--accent3) 13%, transparent)),
+      var(--bg);
   }
   body::before{
     content:""; position:fixed; inset:auto -20% -55% -20%; height:75%;
-    background:radial-gradient(closest-side, rgba(var(--accent-rgb),.16), transparent 72%);
+    background:radial-gradient(closest-side, rgba(var(--accent-rgb),.16), color-mix(in srgb, var(--accent3) 8%, transparent) 48%, transparent 72%);
     filter:blur(40px); pointer-events:none;
   }
-  .stage{width:min(920px,92vw); aspect-ratio:390/150; position:relative; z-index:1}
+  body::after{
+    content:""; position:fixed; right:-20%; top:-30%; width:70vw; height:60vh;
+    background:radial-gradient(closest-side, color-mix(in srgb, var(--accent2) 16%, transparent), color-mix(in srgb, var(--accent3) 9%, transparent) 45%, transparent 72%);
+    filter:blur(70px); pointer-events:none;
+  }
+  .wrap{display:flex; flex-direction:column; align-items:center; gap:14px; z-index:1}
+  .stage{width:min(920px,92vw); aspect-ratio:390/150; position:relative}
   svg{width:100%; height:100%; display:block; overflow:visible}
   .cap{
-    position:absolute; left:0; right:0; bottom:-40px; text-align:center;
     font-size:11px; font-weight:600; letter-spacing:.18em; text-transform:uppercase;
     color:rgba(242,244,248,.36);
+  }
+  .palette-switch{display:flex; gap:6px; flex-wrap:wrap; justify-content:center}
+  .palette-switch button{
+    padding:7px 12px; border-radius:999px; cursor:pointer;
+    font:inherit; font-size:11px; font-weight:600;
+    color:rgba(242,244,248,.5);
+    background:rgba(255,255,255,.045);
+    border:1px solid rgba(255,255,255,.09);
+    transition:color .15s, border-color .15s, background .15s;
+  }
+  .palette-switch button:hover{color:rgba(242,244,248,.85)}
+  .palette-switch button.on{
+    color:#fff;
+    border-color:rgba(var(--accent-rgb),.65);
+    background:rgba(var(--accent-rgb),.16);
   }
 </style>
 </head>
 <body>
-  <div class="stage">
-    <svg id="viz" viewBox="0 0 390 150" preserveAspectRatio="none" role="img" aria-label="Анимация волн ECHOES">
-      <defs>
-        <linearGradient id="wvGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="var(--wave-a)"/>
-          <stop offset=".5" stop-color="var(--wave-b)"/>
-          <stop offset="1" stop-color="var(--wave-c)"/>
-        </linearGradient>
-        <linearGradient id="wvFade" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#fff" stop-opacity="0"/>
-          <stop offset=".05" stop-color="#fff" stop-opacity="1"/>
-          <stop offset=".95" stop-color="#fff" stop-opacity="1"/>
-          <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-        </linearGradient>
-        <mask id="wvMask" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="150">
-          <rect x="0" y="0" width="390" height="150" fill="url(#wvFade)"/>
-        </mask>
-        <filter id="wvGlow" filterUnits="userSpaceOnUse" x="-20" y="-40" width="430" height="230">
-          <feGaussianBlur stdDeviation="7"/>
-        </filter>
-      </defs>
-      <g id="vizG"></g>
-    </svg>
+  <main class="wrap">
+    <div class="stage">
+      <svg id="viz" viewBox="0 0 390 150" preserveAspectRatio="none" role="img" aria-label="Анимация волн ECHOES">
+        <defs>
+          <linearGradient id="wvGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="var(--wave-a)"/>
+            <stop offset=".35" stop-color="var(--wave-b)"/>
+            <stop offset=".6" stop-color="var(--wave-c)"/>
+            <stop offset=".9" stop-color="var(--wave-a)"/>
+            <stop offset="1" stop-color="var(--wave-a)" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="wvFade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+            <stop offset=".05" stop-color="#fff" stop-opacity="1"/>
+            <stop offset=".95" stop-color="#fff" stop-opacity="1"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <mask id="wvMask" maskUnits="userSpaceOnUse" x="0" y="0" width="390" height="150">
+            <rect x="0" y="0" width="390" height="150" fill="url(#wvFade)"/>
+          </mask>
+          <radialGradient id="auraGrad">
+            <stop offset="0" stop-color="var(--wave-c)" stop-opacity=".18"/>
+            <stop offset="1" stop-color="var(--wave-c)" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="wvGlow" filterUnits="userSpaceOnUse" x="-20" y="-40" width="430" height="230">
+            <feGaussianBlur stdDeviation="7"/>
+          </filter>
+        </defs>
+        <g id="vizG"></g>
+      </svg>
+    </div>
     <div class="cap">Волны</div>
-  </div>
+    <div class="palette-switch" role="group" aria-label="Палитра">
+      <button data-palette="lavender" class="on">Лаванда</button>
+      <button data-palette="mint">Мята</button>
+      <button data-palette="sunset">Закат</button>
+      <button data-palette="graphite">Графит</button>
+    </div>
+  </main>
 <script>
 (function () {
   const W = 390, H = 150, COUNT = 18, NS = 'http://www.w3.org/2000/svg';
   const root = document.getElementById('vizG');
   const state = { t: 0, level: 0.28, target: 0.6, last: performance.now() };
+
+  const aura = [];
+  for (let i = 0; i < 2; i++) {
+    const c = document.createElementNS(NS, 'ellipse');
+    c.setAttribute('fill', 'url(#auraGrad)');
+    root.appendChild(c);
+    aura.push(c);
+  }
 
   const group = document.createElementNS(NS, 'g');
   group.setAttribute('mask', 'url(#wvMask)');
@@ -90,6 +142,14 @@
     paths.push(p);
   }
 
+  const core = document.createElementNS(NS, 'path');
+  core.setAttribute('fill', 'none');
+  core.setAttribute('stroke', '#fff');
+  core.setAttribute('stroke-width', '0.9');
+  core.setAttribute('stroke-linecap', 'round');
+  core.setAttribute('vector-effect', 'non-scaling-stroke');
+  group.appendChild(core);
+
   function draw() {
     const base = H / 2;
     const lvl = state.level;
@@ -98,6 +158,16 @@
     const cy = base + Math.sin(t * 0.55) * 2 * lv;
     const spread = 44;
     const n = paths.length;
+
+    aura.forEach(function (c, i) {
+      const cx = 195 + Math.sin(t * 0.17 + i * 2.3) * 34;
+      const cyy = 75 + Math.cos(t * 0.21 + i * 1.7) * 7;
+      c.setAttribute('cx', cx.toFixed(1));
+      c.setAttribute('cy', cyy.toFixed(1));
+      c.setAttribute('rx', (150 + 24 * lvl + i * 30).toFixed(1));
+      c.setAttribute('ry', (46 + 12 * lvl + i * 10).toFixed(1));
+      c.setAttribute('opacity', ((0.10 + 0.26 * lvl) * (0.7 + 0.3 * Math.sin(t * 0.4 + i))).toFixed(2));
+    });
 
     paths.forEach(function (p, i) {
       const off = -1 + 2 * i / (n - 1);
@@ -121,6 +191,8 @@
       if (i === Math.floor(n / 2)) {
         glow.setAttribute('d', d);
         glow.setAttribute('opacity', (0.1 + 0.24 * lvl).toFixed(2));
+        core.setAttribute('d', d);
+        core.setAttribute('opacity', (0.04 + 0.14 * lvl).toFixed(2));
       }
     });
   }
@@ -134,6 +206,15 @@
     draw();
     requestAnimationFrame(frame);
   }
+
+  document.querySelectorAll('.palette-switch button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.documentElement.dataset.palette = btn.dataset.palette;
+      document.querySelectorAll('.palette-switch button').forEach(function (b) {
+        b.classList.toggle('on', b === btn);
+      });
+    });
+  });
 
   requestAnimationFrame(frame);
 })();

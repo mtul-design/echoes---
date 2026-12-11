@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.echoes.app.ui.theme.LocalEchoesPalette
 
 @Composable
 fun EchoPrimaryButton(
@@ -40,6 +41,7 @@ fun EchoPrimaryButton(
     loading: Boolean = false,
 ) {
     val shape = CircleShape
+    val palette = LocalEchoesPalette.current
     Button(
         onClick = onClick,
         modifier = modifier
@@ -50,6 +52,7 @@ fun EchoPrimaryButton(
                     listOf(
                         MaterialTheme.colorScheme.secondary,
                         MaterialTheme.colorScheme.primary,
+                        palette.accent3,
                     ),
                 ),
             ),

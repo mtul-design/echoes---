@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 @Composable
@@ -19,11 +20,13 @@ fun EchoesTheme(
         EchoesThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
 
-    MaterialTheme(
-        colorScheme = if (dark) darkColors(palette) else lightColors(palette),
-        typography = EchoesTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalEchoesPalette provides palette) {
+        MaterialTheme(
+            colorScheme = if (dark) darkColors(palette) else lightColors(palette),
+            typography = EchoesTypography,
+            content = content,
+        )
+    }
 }
 
 private fun lightColors(palette: EchoesPalette) = lightColorScheme(

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-palette="mint">
+<html lang="ru" data-palette="lavender">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -7,66 +7,105 @@
 <style>
   :root{
     --bg:#08090E; --text:#F2F4F8;
-    --accent:#0FBFA0; --accent2:#74E7CB; --accent-rgb:15,191,160;
-    --wave-a:#0B9C86; --wave-b:#79EBD1; --wave-c:#FF8FA3;
+    --accent:#7A5CFF; --accent2:#B9A2FF; --accent3:#FF6FB5; --accent-rgb:122,92,255; --accent3-rgb:255,111,181;
+    --wave-a:#5936FF; --wave-b:#C9A7FF; --wave-c:#FF6FB5;
   }
+  html[data-palette=lavender]{--accent:#7A5CFF;--accent2:#B9A2FF;--accent3:#FF6FB5;--accent-rgb:122,92,255;--accent3-rgb:255,111,181;--wave-a:#5936FF;--wave-b:#C9A7FF;--wave-c:#FF6FB5}
+  html[data-palette=mint]{--accent:#0FBFA0;--accent2:#74E7CB;--accent3:#FF4FD8;--accent-rgb:15,191,160;--accent3-rgb:255,79,216;--wave-a:#0B9C86;--wave-b:#35D6FF;--wave-c:#A46BFF}
+  html[data-palette=sunset]{--accent:#FF6B4F;--accent2:#FFB39D;--accent3:#FFD84D;--accent-rgb:255,107,79;--accent3-rgb:255,216,77;--wave-a:#FF5A3C;--wave-b:#FF9F1C;--wave-c:#FFD84D}
+  html[data-palette=graphite]{--accent:#6E6A8A;--accent2:#ABA6C4;--accent3:#ABA6C4;--accent-rgb:110,106,138;--accent3-rgb:171,166,196;--wave-a:#6E6A8A;--wave-b:#ABA6C4;--wave-c:#6E6A8A}
   *{box-sizing:border-box}
   html,body{height:100%}
   body{
-    margin:0; background:var(--bg); color:var(--text);
+    margin:0; color:var(--text);
     display:grid; place-items:center;
     font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif;
     overflow:hidden;
+    background:
+      linear-gradient(135deg,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        color-mix(in srgb, var(--accent2) 4%, transparent) 50%,
+        color-mix(in srgb, var(--accent3) 13%, transparent)),
+      var(--bg);
   }
   body::before{
     content:""; position:fixed; inset:auto -20% -55% -20%; height:75%;
-    background:radial-gradient(closest-side, rgba(var(--accent-rgb),.16), transparent 72%);
+    background:radial-gradient(closest-side, rgba(var(--accent-rgb),.16), color-mix(in srgb, var(--accent3) 8%, transparent) 48%, transparent 72%);
     filter:blur(40px); pointer-events:none;
   }
-  .stage{width:min(920px,92vw); aspect-ratio:390/150; position:relative; z-index:1}
+  body::after{
+    content:""; position:fixed; right:-20%; top:-30%; width:70vw; height:60vh;
+    background:radial-gradient(closest-side, color-mix(in srgb, var(--accent2) 16%, transparent), color-mix(in srgb, var(--accent3) 9%, transparent) 45%, transparent 72%);
+    filter:blur(70px); pointer-events:none;
+  }
+  .wrap{display:flex; flex-direction:column; align-items:center; gap:14px; z-index:1}
+  .stage{width:min(920px,92vw); aspect-ratio:390/150; position:relative}
   svg{width:100%; height:100%; display:block; overflow:visible}
   .cap{
-    position:absolute; left:0; right:0; bottom:-40px; text-align:center;
     font-size:11px; font-weight:600; letter-spacing:.18em; text-transform:uppercase;
     color:rgba(242,244,248,.36);
+  }
+  .palette-switch{display:flex; gap:6px; flex-wrap:wrap; justify-content:center}
+  .palette-switch button{
+    padding:7px 12px; border-radius:999px; cursor:pointer;
+    font:inherit; font-size:11px; font-weight:600;
+    color:rgba(242,244,248,.5);
+    background:rgba(255,255,255,.045);
+    border:1px solid rgba(255,255,255,.09);
+    transition:color .15s, border-color .15s, background .15s;
+  }
+  .palette-switch button:hover{color:rgba(242,244,248,.85)}
+  .palette-switch button.on{
+    color:#fff;
+    border-color:rgba(var(--accent-rgb),.65);
+    background:rgba(var(--accent-rgb),.16);
   }
 </style>
 </head>
 <body>
-  <div class="stage">
-    <svg id="viz" viewBox="0 0 390 150" preserveAspectRatio="none" role="img" aria-label="Анимация спектра ECHOES">
-      <defs>
-        <radialGradient id="ambGrad">
-          <stop offset="0" stop-color="var(--wave-c)" stop-opacity=".20"/>
-          <stop offset="1" stop-color="var(--wave-c)" stop-opacity="0"/>
-        </radialGradient>
-        <filter id="wvGlow" filterUnits="userSpaceOnUse" x="-20" y="-40" width="430" height="230">
-          <feGaussianBlur stdDeviation="7"/>
-        </filter>
-        <pattern id="dotGrid" width="14" height="14" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r=".8" fill="currentColor" opacity=".14"/>
-        </pattern>
-        <radialGradient id="gridFadeGrad" gradientUnits="userSpaceOnUse" cx="195" cy="75" r="1"
-          gradientTransform="translate(195 75) scale(205 74) translate(-195 -75)">
-          <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
-          <stop offset=".55" stop-color="#fff" stop-opacity=".38"/>
-          <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-        </radialGradient>
-        <mask id="gridFade">
-          <rect width="390" height="150" fill="url(#gridFadeGrad)"/>
-        </mask>
-        <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="var(--accent)" stop-opacity="0"/>
-          <stop offset=".16" stop-color="var(--accent)"/>
-          <stop offset=".5" stop-color="var(--accent2)"/>
-          <stop offset=".84" stop-color="var(--accent)"/>
-          <stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
-        </linearGradient>
-      </defs>
-      <g id="vizG"></g>
-    </svg>
+  <main class="wrap">
+    <div class="stage">
+      <svg id="viz" viewBox="0 0 390 150" preserveAspectRatio="none" role="img" aria-label="Анимация спектра ECHOES">
+        <defs>
+          <radialGradient id="ambGrad">
+            <stop offset="0" stop-color="var(--wave-c)" stop-opacity=".24"/>
+            <stop offset="1" stop-color="var(--wave-c)" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="wvGlow" filterUnits="userSpaceOnUse" x="-20" y="-40" width="430" height="230">
+            <feGaussianBlur stdDeviation="7"/>
+          </filter>
+          <pattern id="dotGrid" width="14" height="14" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r=".8" fill="currentColor" opacity=".14"/>
+          </pattern>
+          <radialGradient id="gridFadeGrad" gradientUnits="userSpaceOnUse" cx="195" cy="75" r="1"
+            gradientTransform="translate(195 75) scale(205 74) translate(-195 -75)">
+            <stop offset="0" stop-color="#fff" stop-opacity=".9"/>
+            <stop offset=".55" stop-color="#fff" stop-opacity=".38"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </radialGradient>
+          <mask id="gridFade">
+            <rect width="390" height="150" fill="url(#gridFadeGrad)"/>
+          </mask>
+          <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="var(--accent)" stop-opacity="0"/>
+            <stop offset=".16" stop-color="var(--accent)"/>
+            <stop offset=".44" stop-color="var(--accent2)"/>
+            <stop offset=".66" stop-color="var(--accent3)"/>
+            <stop offset=".86" stop-color="var(--accent)"/>
+            <stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g id="vizG"></g>
+      </svg>
+    </div>
     <div class="cap">Спектр</div>
-  </div>
+    <div class="palette-switch" role="group" aria-label="Палитра">
+      <button data-palette="lavender" class="on">Лаванда</button>
+      <button data-palette="mint">Мята</button>
+      <button data-palette="sunset">Закат</button>
+      <button data-palette="graphite">Графит</button>
+    </div>
+  </main>
 <script>
 (function () {
   const W = 390, H = 150, NS = 'http://www.w3.org/2000/svg';
@@ -83,10 +122,6 @@
   const amb = [];
   for (let i = 0; i < 2; i++) {
     const c = document.createElementNS(NS, 'ellipse');
-    c.setAttribute('cx', 195);
-    c.setAttribute('cy', 75);
-    c.setAttribute('rx', 130);
-    c.setAttribute('ry', 44);
     c.setAttribute('fill', 'url(#ambGrad)');
     root.appendChild(c);
     amb.push(c);
@@ -107,6 +142,13 @@
   barMain.setAttribute('stroke-width', '1.3');
   barMain.setAttribute('stroke-linecap', 'round');
   root.appendChild(barMain);
+
+  const barCore = document.createElementNS(NS, 'path');
+  barCore.setAttribute('fill', 'none');
+  barCore.setAttribute('stroke', '#fff');
+  barCore.setAttribute('stroke-width', '0.7');
+  barCore.setAttribute('stroke-linecap', 'round');
+  root.appendChild(barCore);
 
   function draw() {
     const cy = H / 2;
@@ -130,6 +172,8 @@
 
     barMain.setAttribute('d', d);
     barGlow.setAttribute('d', d);
+    barCore.setAttribute('d', d);
+    barCore.setAttribute('opacity', (0.04 + 0.14 * lvl).toFixed(2));
 
     amb.forEach(function (c, i) {
       const cx = 195 + Math.sin(t * 0.19 + i * 2.1) * 46;
@@ -151,6 +195,15 @@
     draw();
     requestAnimationFrame(frame);
   }
+
+  document.querySelectorAll('.palette-switch button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.documentElement.dataset.palette = btn.dataset.palette;
+      document.querySelectorAll('.palette-switch button').forEach(function (b) {
+        b.classList.toggle('on', b === btn);
+      });
+    });
+  });
 
   requestAnimationFrame(frame);
 })();

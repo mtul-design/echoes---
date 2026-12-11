@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -31,13 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +47,7 @@ import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.SessionSummary
 import com.echoes.app.core.update.UpdateChecker
 import com.echoes.app.core.update.UpdateState
+import com.echoes.app.ui.components.EchoesBackground
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.MicButton
@@ -82,27 +77,10 @@ fun HomeScreen(
     val showRecordingBanner = recordingPreparing ||
         recordingState is RecordingState.Recording ||
         recordingState is RecordingState.Paused
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val context = LocalContext.current
 
     Box(Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(460.dp)
-                .align(Alignment.BottomCenter)
-                .offset(y = 170.dp)
-                .background(
-                    Brush.radialGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = if (dark) 0.22f else 0.14f),
-                            Color.Transparent,
-                        ),
-                    ),
-                    CircleShape,
-                )
-                .blur(70.dp),
-        )
+        EchoesBackground(Modifier.fillMaxSize())
 
         Column(
             modifier = Modifier

@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.echoes.app.ui.theme.LocalEchoesPalette
 
 @Composable
 fun MicButton(
@@ -57,8 +57,10 @@ fun MicButton(
         label = "ringPhase",
     )
 
-    val accent = MaterialTheme.colorScheme.primary
-    val accent2 = MaterialTheme.colorScheme.secondary
+    val palette = LocalEchoesPalette.current
+    val accent = palette.accent
+    val accent2 = palette.accent2
+    val accent3 = palette.accent3
 
     Box(
         modifier = modifier.size(184.dp),
@@ -69,7 +71,8 @@ fun MicButton(
             repeat(3) { index ->
                 val progress = (phase + index / 3f) % 1f
                 drawCircle(
-                    color = accent.copy(alpha = (1f - progress) * 0.20f),
+                    color = (if (index == 1) accent3 else accent)
+                        .copy(alpha = (1f - progress) * 0.20f),
                     radius = baseRadius + progress * 38.dp.toPx(),
                     style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round),
                 )
@@ -85,7 +88,7 @@ fun MicButton(
                 }
                 .shadow(24.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(accent2, accent)))
+                .background(Brush.linearGradient(listOf(accent2, accent, accent3)))
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,

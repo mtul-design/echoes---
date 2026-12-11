@@ -991,7 +991,7 @@ function renderSettings() {
       }).join('') + '</div>' +
       '<div class="palettes">' + PALETTES.map(function (p) {
         return '<button class="pal ' + (s.palette === p.id ? 'on' : '') + '" data-act="palette" data-v="' + p.id + '">' +
-          '<span class="sw" style="background:linear-gradient(145deg,' + p.a2 + ',' + p.a + ')"></span>' +
+          '<span class="sw" style="background:linear-gradient(145deg,' + p.a2 + ',' + p.a + ',' + p.a3 + ')"></span>' +
           '<span class="nm">' + p.name + '</span><span class="chk">✓</span></button>';
       }).join('') + '</div>' +
     '</div>' +
