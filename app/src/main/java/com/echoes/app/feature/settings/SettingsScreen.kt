@@ -1,8 +1,15 @@
 ﻿package com.echoes.app.feature.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +25,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,11 +50,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +63,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -86,6 +95,7 @@ import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SegmentedControl
 import com.echoes.app.ui.components.SwitchRow
+import com.echoes.app.ui.components.Waveform
 import com.echoes.app.ui.theme.toUiPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -128,8 +138,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     var clearConfirm by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(SettingsTab.LOOK) }
-    val listState = rememberLazyListState()
-    LaunchedEffect(tab) { listState.scrollToItem(0) }
+    val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
+    var swipeX by remember { mutableFloatStateOf(0f) }
+    val currentTab by rememberUpdatedState(tab)
     val historyCleared = stringResource(R.string.history_cleared)
     val autoLabel = stringResource(R.string.language_auto).substringBefore("-")
     val russianLabel = stringResource(R.string.language_ru)
@@ -174,12 +185,46 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(4.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                state = listState,
-                contentPadding = PaddingValues(bottom = 30.dp),
-            ) {
-                if (tab == SettingsTab.LOOK) {
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (slideInHorizontally { width -> direction * width } + fadeIn()) togetherWith
+                        (slideOutHorizontally { width -> -direction * width } + fadeOut())
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipeX = 0f },
+                            onDragEnd = {
+                                val direction = when {
+                                    swipeX < -swipeThreshold -> 1
+                                    swipeX > swipeThreshold -> -1
+                                    else -> 0
+                                }
+                                if (direction != 0) {
+                                    val next = (currentTab.ordinal + direction)
+                                        .coerceIn(0, SettingsTab.entries.lastIndex)
+                                    if (next != currentTab.ordinal) {
+                                        tab = SettingsTab.entries[next]
+                                    }
+                                }
+                                swipeX = 0f
+                            },
+                            onDragCancel = { swipeX = 0f },
+                        ) { change, amount ->
+                            change.consume()
+                            swipeX += amount
+                        }
+                    },
+                label = "settingsTab",
+            ) { current ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 30.dp),
+                ) {
+                if (current == SettingsTab.LOOK) {
                     item {
                         SectionTitle(stringResource(R.string.appearance))
                         SegmentedControl(
@@ -200,7 +245,7 @@ fun SettingsScreen(
                     }
                 }
 
-                if (tab == SettingsTab.RECORD) {
+                if (current == SettingsTab.RECORD) {
                 item {
                     SectionTitle(stringResource(R.string.recording_section))
                     Text(
@@ -279,7 +324,7 @@ fun SettingsScreen(
                 }
                 }
 
-                if (tab == SettingsTab.LOOK) {
+                if (current == SettingsTab.LOOK) {
                 item {
                     SectionTitle(stringResource(R.string.animation_section))
                     SegmentedControl(
@@ -291,6 +336,15 @@ fun SettingsScreen(
                         onSelected = viewModel::setViz,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Waveform(
+                        level = 0.55f,
+                        active = true,
+                        viz = settings.viz,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .padding(top = 8.dp),
+                    )
                     Text(
                         text = stringResource(R.string.viz_caption),
                         style = MaterialTheme.typography.labelSmall,
@@ -300,12 +354,12 @@ fun SettingsScreen(
                 }
                 }
 
-                if (tab == SettingsTab.AI) {
+                if (current == SettingsTab.AI) {
                     item {
                         AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
                     }
                 }
-                if (tab == SettingsTab.RECORD) {
+                if (current == SettingsTab.RECORD) {
                 item {
                     SectionTitle(stringResource(R.string.transcription_model_title))
                     SegmentedControl(
@@ -344,7 +398,7 @@ fun SettingsScreen(
                 }
                 }
 
-                if (tab == SettingsTab.DATA) {
+                if (current == SettingsTab.DATA) {
                 item {
                     SectionTitle(stringResource(R.string.data_section))
                     DataRow(
@@ -360,7 +414,7 @@ fun SettingsScreen(
                 }
                 }
 
-                if (tab == SettingsTab.AI) {
+                if (current == SettingsTab.AI) {
                 item {
                     SectionTitle(stringResource(R.string.prompts_section))
                     PromptEditorRow(
@@ -390,7 +444,7 @@ fun SettingsScreen(
                 }
                 }
 
-                if (tab == SettingsTab.DATA) {
+                if (current == SettingsTab.DATA) {
                 item {
                     SectionTitle(stringResource(R.string.update_section))
                     Row(
@@ -460,6 +514,7 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .padding(vertical = 24.dp),
                     )
+                }
                 }
                 }
             }
