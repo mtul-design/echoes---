@@ -155,8 +155,8 @@ class RecordingController(
             }
             sessionRepository.upsertTake(take)
             RecordingService.start(context)
-            val transcriber = if (useLocalModel && model.livePreview) {
-                val modelDir = modelManager.ensureModel(model)
+            val modelDir = if (useLocalModel) modelManager.ensureModel(model) else null
+            val transcriber = if (useLocalModel && model.livePreview && modelDir != null) {
                 LocalStreamingTranscriber(model, modelDir, scope)
             } else {
                 null
@@ -293,7 +293,7 @@ class RecordingController(
                 chunks.forEach { chunk -> if (chunk != audio) chunk.delete() }
             }
         } else {
-            finalText = if (localText.isNotBlank() && modelManager.isReady(localModel) && audio != null) {
+            finalText = if (modelManager.isReady(localModel) && audio != null) {
                 _transcribing.value = true
                 try {
                     localFinalText(audio, localText)

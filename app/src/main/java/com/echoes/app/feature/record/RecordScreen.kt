@@ -92,6 +92,7 @@ import com.echoes.app.R
 import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.TranscriptionMode
+import com.echoes.app.core.transcription.local.LocalModels
 import com.echoes.app.di.AppContainer
 import com.echoes.app.ui.components.EchoGhostButton
 import com.echoes.app.ui.components.EchoPrimaryButton
@@ -134,6 +135,8 @@ fun RecordScreen(
         .collectAsStateWithLifecycle(initialValue = Settings())
     val modelStates by container.sttModelManager.states.collectAsStateWithLifecycle()
     val modelState = modelStates[settings.sttModelId]
+    val localLive = settings.transcriptionMode != TranscriptionMode.BUILT_IN ||
+        LocalModels.byId(settings.sttModelId).livePreview
     val cloudTranscription = settings.transcriptionMode == TranscriptionMode.API &&
         remember { container.speechSettingsRepository.read().isConfigured }
     val previewScroll = rememberScrollState()
@@ -488,7 +491,7 @@ fun RecordScreen(
                                 stringResource(R.string.record_preparing)
                             } else if (isPaused) {
                                 stringResource(R.string.record_paused_empty)
-                            } else if (!settings.liveText && isRecording) {
+                            } else if ((!settings.liveText || !localLive) && isRecording) {
                                 stringResource(R.string.record_live_off)
                             } else {
                                 stringResource(R.string.record_listening)
@@ -508,7 +511,7 @@ fun RecordScreen(
                                 } else {
                                     stringResource(R.string.preparing_recording)
                                 }
-                            } else if (!settings.liveText && isRecording) {
+                            } else if ((!settings.liveText || !localLive) && isRecording) {
                                 stringResource(R.string.record_live_off_hint)
                             } else {
                                 stringResource(R.string.record_listening_hint)
@@ -517,7 +520,7 @@ fun RecordScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
-                        if (isRecording && !isPaused && settings.liveText) {
+                        if (isRecording && !isPaused && settings.liveText && localLive) {
                             Spacer(Modifier.height(22.dp))
                             ShimmerBricks(
                                 modifier = Modifier.width(240.dp),
