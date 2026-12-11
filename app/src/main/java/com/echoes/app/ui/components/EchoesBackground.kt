@@ -58,7 +58,7 @@ fun EchoesBackground(modifier: Modifier = Modifier) {
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            palette.accent.copy(alpha = 0.025f * k),
+                            palette.accent.copy(alpha = 0.008f * k),
                             Color.Transparent,
                         ),
                     ),
