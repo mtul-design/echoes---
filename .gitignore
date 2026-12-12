@@ -13,6 +13,13 @@ captures/
 *.keystore
 !debug.keystore
 
+# .NET / Windows desktop
+**/bin/
+**/obj/
+*.user
+desktop/dist/
+desktop/artifacts/
+
 # OS / editor
 .DS_Store
 Thumbs.db
