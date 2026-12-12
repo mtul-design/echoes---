@@ -10,7 +10,8 @@ Windows 11 desktop app. The native shell is **WinUI 3**, the whole interface is 
 - Input switch on the home screen: **Микрофон / Динамики**.
 - Recording screen, history, trash, settings, AI/model settings and export screens from the prototype.
 - Tray icon and `Ctrl+Alt+Space` to open the recording screen.
-- Quick dictation anywhere: hold **right Ctrl**, speak, release. A small pill shows the blinking record dot, timer and the selected waveform/spectrum animation; on release the text is recognized locally, copied to the clipboard and added to the ECHOES history.
+- Quick dictation anywhere: hold the assigned key, speak, release. A small pill shows the blinking record dot, timer and the selected waveform/spectrum animation; on release the text is recognized locally, copied to the clipboard and added to the ECHOES history.
+- Hotkeys are assigned in **Настройки → Запись**: click the value and press any key or combination. The recording hotkey also supports bare modifiers (for example right Ctrl); the open-recording hotkey needs a modifier + key or a function key.
 - Local GigaAM-v3 speech recognition through sherpa-onnx; the model is downloaded once (~215 MB).
 - Optional start with Windows, working in tray.
 - Microphone permission for the HTML recorder.
@@ -52,6 +53,7 @@ The `Assets` folder must stay next to `ECHOES.exe` (the script copies it).
 - Quick dictation uses the local GigaAM-v3 model. The model is downloaded on the first dictation to `%LOCALAPPDATA%\ECHOES\models\gigaam-v3`.
 - System-sound transcription requires an OpenAI-compatible STT endpoint in the app settings or the `ECHOES_STT_BASE` / `ECHOES_STT_KEY` / `ECHOES_STT_MODEL` environment variables.
 - Whisper local models are not wired on desktop yet.
+- A bare letter or digit cannot be a global hotkey (it would block typing); add Ctrl/Alt/Shift. Bare modifiers are allowed for quick dictation only.
 - Right Ctrl is not received while an elevated window is focused (Windows UIPI restriction).
 - AI insights in the detail screen still use the local demo / AI handoff.
 - The prototype HTML remains the single source of UI; edits to `prototype/ECHOES — десктоп.html` automatically flow into the app on the next build.

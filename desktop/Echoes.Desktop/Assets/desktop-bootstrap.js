@@ -71,10 +71,155 @@
       post({ type: 'pick-folder' });
       return;
     }
+    if (act === 'capture-dictation' || act === 'capture-main') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      startHotkeyCapture(act === 'capture-dictation' ? 'dictation' : 'main');
+      return;
+    }
     if (act === 'toggle-history') {
       setTimeout(postHistoryState, 0);
     }
   }, true);
+
+  const modifierTokens = {
+    ControlLeft: 'lctrl', ControlRight: 'rctrl',
+    ShiftLeft: 'lshift', ShiftRight: 'rshift',
+    AltLeft: 'lalt', AltRight: 'ralt',
+    MetaLeft: 'lwin', MetaRight: 'rwin'
+  };
+  const codeTokens = {
+    Space: 'space', Tab: 'tab', Enter: 'enter', NumpadEnter: 'enter',
+    Backspace: 'backspace', Delete: 'delete', Insert: 'insert',
+    Home: 'home', End: 'end', PageUp: 'pageup', PageDown: 'pagedown',
+    ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+    Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
+    Backslash: '\\', BracketLeft: '[', BracketRight: ']',
+    Minus: '-', Equal: '=', Backquote: '`'
+  };
+  let hotkeyCapture = null;
+
+  function keyToken(code) {
+    if (modifierTokens[code]) return modifierTokens[code];
+    if (codeTokens[code]) return codeTokens[code];
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+    if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+    if (/^Numpad[0-9]$/.test(code)) return 'num' + code.slice(6);
+    if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code.toLowerCase();
+    return null;
+  }
+
+  function startHotkeyCapture(action) {
+    if (hotkeyCapture) return;
+    const act = action === 'dictation' ? 'capture-dictation' : 'capture-main';
+    const field = document.querySelector('[data-act="' + act + '"]');
+    hotkeyCapture = { action: action, field: field, pending: null };
+    if (field) {
+      field.classList.add('capturing');
+      field.textContent = 'Нажмите клавиши…';
+    }
+    post({ type: 'hotkey-capture-start' });
+    window.addEventListener('keydown', onCaptureKeyDown, true);
+    window.addEventListener('keyup', onCaptureKeyUp, true);
+  }
+
+  function endHotkeyCapture(error) {
+    const capture = hotkeyCapture;
+    if (!capture) return;
+    hotkeyCapture = null;
+    window.removeEventListener('keydown', onCaptureKeyDown, true);
+    window.removeEventListener('keyup', onCaptureKeyUp, true);
+    if (capture.field) capture.field.classList.remove('capturing');
+    post({ type: 'hotkey-capture-end' });
+    if (error) {
+      try { toast(error); } catch (e) { /* page not ready */ }
+    }
+    try { renderMain(); } catch (e) { /* page not ready */ }
+  }
+
+  function assignHotkey(value) {
+    const capture = hotkeyCapture;
+    if (!capture) return;
+    const mainToken = String(value).split('+').pop();
+    if (capture.action === 'main' && /^(l|r)(ctrl|alt|shift|win)$/.test(mainToken)) {
+      endHotkeyCapture('Для открытия записи нужна обычная клавиша с модификаторами.');
+      return;
+    }
+    const other = capture.action === 'dictation' ? S.settings.win.mainHotkey : S.settings.win.dictationKey;
+    if (value === other) {
+      endHotkeyCapture('Эта комбинация уже назначена другому действию.');
+      return;
+    }
+    try {
+      if (capture.action === 'dictation') S.settings.win.dictationKey = value;
+      else S.settings.win.mainHotkey = value;
+      persistSettings();
+    } catch (e) {
+      endHotkeyCapture('Не удалось сохранить горячую клавишу');
+      return;
+    }
+    endHotkeyCapture('');
+    setTimeout(postWinSettings, 0);
+  }
+
+  function onCaptureKeyDown(event) {
+    if (!hotkeyCapture) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.stopImmediatePropagation();
+      endHotkeyCapture('');
+      return;
+    }
+    if (event.repeat) return;
+    const token = keyToken(event.code);
+    if (!token) return;
+
+    const modifiers = [];
+    if (event.ctrlKey) modifiers.push('ctrl');
+    if (event.altKey) modifiers.push('alt');
+    if (event.shiftKey) modifiers.push('shift');
+    if (event.metaKey) modifiers.push('win');
+
+    const own = token.length > 1 && token.slice(-4) === 'ctrl' ? 'ctrl' :
+                token.length > 1 && token.slice(-3) === 'alt' ? 'alt' :
+                token.length > 1 && token.slice(-5) === 'shift' ? 'shift' :
+                token.length > 1 && token.slice(-3) === 'win' ? 'win' : null;
+
+    if (own) {
+      const others = modifiers.filter((value) => value !== own);
+      if (others.length) {
+        assignHotkey(others.concat(token).join('+'));
+      } else {
+        hotkeyCapture.pending = token;
+        if (hotkeyCapture.field) hotkeyCapture.field.textContent = '…';
+      }
+      return;
+    }
+
+    const isFunction = /^f([1-9]|1[0-9]|2[0-4])$/.test(token);
+    if (!modifiers.length && !isFunction) {
+      endHotkeyCapture('Для буквенной клавиши добавьте Ctrl, Alt или Shift.');
+      return;
+    }
+    assignHotkey(modifiers.concat(token).join('+'));
+  }
+
+  function onCaptureKeyUp(event) {
+    if (!hotkeyCapture) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const token = keyToken(event.code);
+    if (!hotkeyCapture.pending || token !== hotkeyCapture.pending) return;
+
+    const pending = hotkeyCapture.pending;
+    hotkeyCapture.pending = null;
+    if (hotkeyCapture.action === 'main') {
+      endHotkeyCapture('Для открытия записи нужна комбинация со второй клавишей.');
+      return;
+    }
+    assignHotkey(pending);
+  }
 
   const postWinSettings = () => {
     try {

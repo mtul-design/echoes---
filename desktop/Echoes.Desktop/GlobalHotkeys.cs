@@ -8,6 +8,7 @@ internal sealed class GlobalHotkeys : IDisposable
 
     private const uint ModAlt = 0x0001;
     private const uint ModControl = 0x0002;
+    private const uint ModShift = 0x0004;
     private const uint ModNoRepeat = 0x4000;
     private const uint VkSpace = 0x20;
     private const int WmHotkey = 0x0312;
@@ -43,21 +44,37 @@ internal sealed class GlobalHotkeys : IDisposable
 
     public event Action<int>? HotkeyPressed;
 
-    public bool Register(IntPtr ownerHwnd)
-    {
-        if (_hwnd != IntPtr.Zero) return _registered;
+    public bool Register(IntPtr ownerHwnd) => Register(ownerHwnd, ModControl | ModAlt, VkSpace);
 
-        _hwnd = CreateWindowEx(0, "STATIC", "", 0, 0, 0, 0, 0, HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    public void Suspend()
+    {
+        if (_hwnd == IntPtr.Zero || !_registered) return;
+        UnregisterHotKey(_hwnd, MainHotkeyId);
+        _registered = false;
+    }
+
+    public bool Register(IntPtr ownerHwnd, uint modifiers, uint virtualKey)
+    {
         if (_hwnd == IntPtr.Zero)
         {
-            DesktopLog.Write($"Hotkey window failed: {Marshal.GetLastWin32Error()}");
-            return false;
+            _hwnd = CreateWindowEx(0, "STATIC", "", 0, 0, 0, 0, 0, HwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            if (_hwnd == IntPtr.Zero)
+            {
+                DesktopLog.Write($"Hotkey window failed: {Marshal.GetLastWin32Error()}");
+                return false;
+            }
+
+            _wndProc = WndProc;
+            SetWindowLongPtr(_hwnd, GwlWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
         }
 
-        _wndProc = WndProc;
-        SetWindowLongPtr(_hwnd, GwlWndProc, Marshal.GetFunctionPointerForDelegate(_wndProc));
+        if (_registered)
+        {
+            UnregisterHotKey(_hwnd, MainHotkeyId);
+            _registered = false;
+        }
 
-        _registered = RegisterHotKey(_hwnd, MainHotkeyId, ModControl | ModAlt | ModNoRepeat, VkSpace);
+        _registered = RegisterHotKey(_hwnd, MainHotkeyId, modifiers | ModNoRepeat, virtualKey);
         if (!_registered)
         {
             DesktopLog.Write($"RegisterHotKey failed: {Marshal.GetLastWin32Error()}");

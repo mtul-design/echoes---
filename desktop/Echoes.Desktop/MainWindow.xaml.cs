@@ -56,8 +56,15 @@ public sealed partial class MainWindow : Window
     private DictationSession? _dictationSession;
     private CancellationTokenSource? _dictationCancellation;
     private readonly Stopwatch _dictationWatch = new();
+    private readonly List<object> _pendingDictationResults = new();
     private bool _dictationBusy;
     private bool _modelDownloadNotified;
+    private string _dictationKeySetting = "rctrl";
+    private string _mainHotkeySetting = "ctrl+alt+space";
+    private string _mainHotkeyLabel = "Ctrl + Alt + Space";
+    private uint _mainHotkeyModifiers = PushToTalk.ModCtrl | PushToTalk.ModAlt;
+    private uint _mainHotkeyKey = 0x20;
+    private bool _hotkeyCaptureActive;
 
     public MainWindow()
     {
@@ -225,6 +232,8 @@ public sealed partial class MainWindow : Window
         }
 
         DesktopLog.Write("Navigation completed");
+        FlushDictationResults();
+
         if (_startMinimized) HideToTray(false);
     }
 
@@ -305,7 +314,18 @@ public sealed partial class MainWindow : Window
                     _dictationOverlay?.SetStyle(viz, palette);
                     DesktopLog.Write($"Overlay style: viz={viz}, palette={palette}");
                     break;
-                case "system-audio-start":
+                case "hotkey-capture-start":
+                    _hotkeyCaptureActive = true;
+                    _pushToTalk.Pause();
+                    _hotkeys.Suspend();
+                    DesktopLog.Write("Hotkey capture: start");
+                    break;
+                case "hotkey-capture-end":
+                    _hotkeyCaptureActive = false;
+                    _pushToTalk.Resume();
+                    RegisterCurrentMainHotkey();
+                    DesktopLog.Write("Hotkey capture: end");
+                    break;                case "system-audio-start":
                     StartSystemAudio();
                     break;
                 case "system-audio-stop":
@@ -462,19 +482,35 @@ public sealed partial class MainWindow : Window
 
         if (_startMinimized)
         {
-            ShowTrayBalloon("ECHOES запущен", "Ctrl+Alt+Space — открыть запись.");
+            ShowTrayBalloon("ECHOES запущен", $"{_mainHotkeyLabel} — открыть запись.");
         }
     }
 
     private void RegisterHotkeys()
     {
         if (_hwnd == IntPtr.Zero) return;
-        var main = _hotkeys.Register(_hwnd);
-        DesktopLog.Write($"Ctrl+Alt+Space registered: {main}");
-        if (!main)
+        var spec = ParseHotkey(_mainHotkeySetting);
+        if (!spec.Valid)
         {
-            ShowTrayBalloon("Горячая клавиша недоступна", "Ctrl+Alt+Space уже занят другим приложением.");
+            spec = ParseHotkey("ctrl+alt+space");
+            _mainHotkeySetting = "ctrl+alt+space";
         }
+
+        _mainHotkeyModifiers = spec.Modifiers;
+        _mainHotkeyKey = spec.Key;
+        _mainHotkeyLabel = spec.Label;
+        if (!RegisterCurrentMainHotkey())
+        {
+            ShowTrayBalloon("Горячая клавиша недоступна", $"Сочетание {_mainHotkeyLabel} уже занято.");
+        }
+    }
+
+    private bool RegisterCurrentMainHotkey()
+    {
+        if (_hwnd == IntPtr.Zero) return false;
+        var registered = _hotkeys.Register(_hwnd, ToRegisterModifiers(_mainHotkeyModifiers), _mainHotkeyKey);
+        DesktopLog.Write($"Main hotkey {_mainHotkeyLabel}: {registered}");
+        return registered;
     }
 
     private void OnHotkeyPressed(int id)
@@ -515,7 +551,7 @@ public sealed partial class MainWindow : Window
 
         _dictationSession = session;
         ShowOverlay(overlay => overlay.BeginListening());
-        DesktopLog.Write("Dictation started");
+        DesktopLog.Write("Dictation: recording started");
     }
 
     private async void OnPushToTalkReleased()
@@ -550,6 +586,8 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
+            DesktopLog.Write($"Dictation: audio ready, bytes={new FileInfo(wav).Length}");
+            DesktopLog.Write("Dictation: STT start");
             var text = await _localStt.TranscribeAsync(
                 wav,
                 status,
@@ -557,6 +595,7 @@ public sealed partial class MainWindow : Window
                 cancellation?.Token ?? CancellationToken.None);
 
             if (cancellation?.IsCancellationRequested == true) return;
+            DesktopLog.Write($"Dictation: STT done, length={text.Length}");
             if (string.IsNullOrWhiteSpace(text))
             {
                 DesktopLog.Write("Dictation empty");
@@ -565,7 +604,8 @@ public sealed partial class MainWindow : Window
             }
 
             var copied = TextDelivery.TryCopy(text);
-            SendToWeb(new { type = "dictation-result", text, duration, copied });
+            DesktopLog.Write($"Dictation: clipboard={copied}");
+            SendDictationResult(new { type = "dictation-result", text, duration, copied });
             if (!copied)
             {
                 DesktopLog.Write("Dictation clipboard failed");
@@ -624,6 +664,39 @@ public sealed partial class MainWindow : Window
     private void OnDictationLevel(double level)
     {
         DispatcherQueue.TryEnqueue(() => _dictationOverlay?.SetLevel(level));
+    }
+
+    private void SendDictationResult(object message)
+    {
+        if (_webReady)
+        {
+            SendToWeb(message);
+            DesktopLog.Write("Dictation: journal message sent");
+            return;
+        }
+
+        lock (_pendingDictationResults)
+        {
+            _pendingDictationResults.Add(message);
+        }
+        DesktopLog.Write("Dictation: journal message queued");
+    }
+
+    private void FlushDictationResults()
+    {
+        List<object> pending;
+        lock (_pendingDictationResults)
+        {
+            if (_pendingDictationResults.Count == 0) return;
+            pending = new List<object>(_pendingDictationResults);
+            _pendingDictationResults.Clear();
+        }
+
+        foreach (var message in pending)
+        {
+            SendToWeb(message);
+        }
+        DesktopLog.Write($"Dictation: journal flushed ({pending.Count})");
     }
 
     private void ShowOverlay(Action<DictationOverlay> update)
@@ -709,7 +782,7 @@ public sealed partial class MainWindow : Window
 
         if (showBalloon)
         {
-            ShowTrayBalloon("ECHOES свёрнут в трей", "Ctrl+Alt+Space — открыть запись.");
+            ShowTrayBalloon("ECHOES свёрнут в трей", $"{_mainHotkeyLabel} — открыть запись.");
         }
     }
 
@@ -758,6 +831,201 @@ public sealed partial class MainWindow : Window
             var value = folder.GetString();
             if (!string.IsNullOrWhiteSpace(value)) SetExportFolder(value);
         }
+
+        if (settings.TryGetProperty("dictationKey", out var dictationKey))
+        {
+            ApplyDictationHotkey(dictationKey.GetString());
+        }
+
+        if (settings.TryGetProperty("mainHotkey", out var mainHotkey))
+        {
+            ApplyMainHotkey(mainHotkey.GetString());
+        }
+    }
+
+    private void ApplyDictationHotkey(string? value)
+    {
+        var setting = string.IsNullOrWhiteSpace(value) ? "rctrl" : value.Trim();
+        if (setting == _dictationKeySetting) return;
+
+        var spec = ParseHotkey(setting);
+        if (!spec.Valid)
+        {
+            DesktopLog.Write("Dictation hotkey invalid: " + setting);
+            return;
+        }
+
+        if (!spec.IsModifier && spec.Modifiers == 0 && !spec.IsFunction)
+        {
+            ShowTrayBalloon("Горячая клавиша", "Для буквенной клавиши добавьте Ctrl, Alt или Shift.");
+            return;
+        }
+
+        _dictationKeySetting = setting;
+        _pushToTalk.SetHotkey(spec.Modifiers, spec.Key);
+        DesktopLog.Write($"Dictation hotkey: {spec.Label}");
+    }
+
+    private void ApplyMainHotkey(string? value)
+    {
+        var setting = string.IsNullOrWhiteSpace(value) ? "ctrl+alt+space" : value.Trim();
+        if (setting == _mainHotkeySetting) return;
+
+        var spec = ParseHotkey(setting);
+        if (!spec.Valid)
+        {
+            DesktopLog.Write("Main hotkey invalid: " + setting);
+            return;
+        }
+
+        if (spec.IsModifier || (spec.Modifiers == 0 && !spec.IsFunction))
+        {
+            ShowTrayBalloon("Горячая клавиша", "Для открытия записи нужна клавиша или сочетание с Ctrl, Alt, Shift.");
+            return;
+        }
+
+        _mainHotkeySetting = setting;
+        _mainHotkeyModifiers = spec.Modifiers;
+        _mainHotkeyKey = spec.Key;
+        _mainHotkeyLabel = spec.Label;
+        if (_hotkeyCaptureActive) return;
+
+        if (!RegisterCurrentMainHotkey())
+        {
+            ShowTrayBalloon("Горячая клавиша недоступна", $"Сочетание {_mainHotkeyLabel} уже занято.");
+        }
+    }
+
+    private readonly record struct HotkeySpec(bool Valid, uint Modifiers, uint Key, string Label)
+    {
+        public bool IsModifier => PushToTalk.IsModifierKey(Key);
+        public bool IsFunction => Key is >= 0x70 and <= 0x87;
+    }
+
+    private static HotkeySpec ParseHotkey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return default;
+
+        var parts = value.ToLowerInvariant()
+            .Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        uint modifiers = 0;
+        string? keyToken = null;
+
+        foreach (var part in parts)
+        {
+            switch (part)
+            {
+                case "ctrl": modifiers |= PushToTalk.ModCtrl; break;
+                case "alt": modifiers |= PushToTalk.ModAlt; break;
+                case "shift": modifiers |= PushToTalk.ModShift; break;
+                case "win": modifiers |= PushToTalk.ModWin; break;
+                default:
+                    if (keyToken != null) return default;
+                    keyToken = part;
+                    break;
+            }
+        }
+
+        if (keyToken == null) return default;
+        var key = MapHotkeyKey(keyToken);
+        if (key == 0) return default;
+
+        var labels = new List<string>();
+        if ((modifiers & PushToTalk.ModCtrl) != 0) labels.Add("Ctrl");
+        if ((modifiers & PushToTalk.ModAlt) != 0) labels.Add("Alt");
+        if ((modifiers & PushToTalk.ModShift) != 0) labels.Add("Shift");
+        if ((modifiers & PushToTalk.ModWin) != 0) labels.Add("Win");
+        labels.Add(MapKeyLabel(keyToken));
+        return new HotkeySpec(true, modifiers, key, string.Join(" + ", labels));
+    }
+
+    private static uint MapHotkeyKey(string token)
+    {
+        return token switch
+        {
+            "lctrl" => 0xA2,
+            "rctrl" => 0xA3,
+            "lalt" => 0xA4,
+            "ralt" => 0xA5,
+            "lshift" => 0xA0,
+            "rshift" => 0xA1,
+            "lwin" => 0x5B,
+            "rwin" => 0x5C,
+            "space" => 0x20,
+            "tab" => 0x09,
+            "enter" => 0x0D,
+            "backspace" => 0x08,
+            "delete" => 0x2E,
+            "insert" => 0x2D,
+            "home" => 0x24,
+            "end" => 0x23,
+            "pageup" => 0x21,
+            "pagedown" => 0x22,
+            "up" => 0x26,
+            "down" => 0x28,
+            "left" => 0x25,
+            "right" => 0x27,
+            ";" => 0xBA,
+            "'" => 0xDE,
+            "," => 0xBC,
+            "." => 0xBE,
+            "/" => 0xBF,
+            "\\" => 0xDC,
+            "[" => 0xDB,
+            "]" => 0xDD,
+            "-" => 0xBD,
+            "=" => 0xBB,
+            "`" => 0xC0,
+            _ when token.Length == 1 && token[0] >= 'a' && token[0] <= 'z' => char.ToUpperInvariant(token[0]),
+            _ when token.Length == 1 && token[0] >= '0' && token[0] <= '9' => token[0],
+            _ when token.Length is >= 2 and <= 3 && token[0] == 'f' &&
+                   int.TryParse(token[1..], out var function) && function is >= 1 and <= 24 =>
+                (uint)(0x70 + function - 1),
+            _ when token.StartsWith("num") && int.TryParse(token[3..], out var numpad) && numpad is >= 0 and <= 9 =>
+                (uint)(0x60 + numpad),
+            _ => 0
+        };
+    }
+
+    private static string MapKeyLabel(string token)
+    {
+        return token switch
+        {
+            "lctrl" => "Левый Ctrl",
+            "rctrl" => "Правый Ctrl",
+            "lalt" => "Левый Alt",
+            "ralt" => "Правый Alt",
+            "lshift" => "Левый Shift",
+            "rshift" => "Правый Shift",
+            "lwin" => "Левый Win",
+            "rwin" => "Правый Win",
+            "space" => "Space",
+            "tab" => "Tab",
+            "enter" => "Enter",
+            "backspace" => "Backspace",
+            "delete" => "Delete",
+            "insert" => "Insert",
+            "home" => "Home",
+            "end" => "End",
+            "pageup" => "Page Up",
+            "pagedown" => "Page Down",
+            "up" => "↑",
+            "down" => "↓",
+            "left" => "←",
+            "right" => "→",
+            _ when token.Length == 1 => token.ToUpperInvariant(),
+            _ when token.Length is >= 2 and <= 3 && token[0] == 'f' => token.ToUpperInvariant(),
+            _ when token.StartsWith("num") => "Num " + token[3..],
+            _ => token
+        };
+    }
+
+    private static uint ToRegisterModifiers(uint modifiers)
+    {
+        return ((modifiers & PushToTalk.ModCtrl) != 0 ? 0x0002u : 0u) |
+               ((modifiers & PushToTalk.ModAlt) != 0 ? 0x0001u : 0u) |
+               ((modifiers & PushToTalk.ModShift) != 0 ? 0x0004u : 0u) |
+               ((modifiers & PushToTalk.ModWin) != 0 ? 0x0008u : 0u);
     }
 
     private void SetExportFolder(string folder)

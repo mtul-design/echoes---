@@ -427,6 +427,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .viz-preview{margin:10px 0 12px;border:1px solid var(--line);border-radius:8px;background:var(--glass);padding:6px 10px;height:64px}
 .viz-preview svg{width:100%;height:100%;display:block}
 .keycap{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap}
+.hotkey-btn{height:30px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--glass);color:var(--text);font:inherit;font-size:11px;font-weight:650;cursor:pointer;white-space:nowrap}
+.hotkey-btn:hover{border-color:color-mix(in srgb,var(--accent) 42%,var(--line))}
+.hotkey-btn.capturing{color:var(--accent);border-color:rgba(var(--accent-rgb),.5);background:rgba(var(--accent-rgb),.12)}
 .mic-cap{font-size:10px;color:var(--muted);padding:12px 0 2px}
 .setting-slider{display:flex;align-items:center;gap:12px;padding:2px 0 12px}
 .setting-slider input{flex:1;accent-color:var(--accent);min-width:0}
@@ -1113,7 +1116,7 @@ function makeSettings(saved) {
     sttMode: 'builtin', sttModel: 'gigaam-v3',
     modelsReady: { 'gigaam-v3': true, 'whisper-tiny': false, 'whisper-base': false },
     prompts: { summary: '', highlights: '', normalize: '' },
-    win: { tray: true, startup: false, folder: '%USERPROFILE%\\Documents\\ECHOES' }
+    win: { tray: true, startup: false, folder: '%USERPROFILE%\\Documents\\ECHOES', dictationKey: 'rctrl', mainHotkey: 'ctrl+alt+space' }
   };
   const s = Object.assign(d, saved);
   s.modelsReady = Object.assign({}, d.modelsReady, saved.modelsReady || {});
@@ -1674,7 +1677,27 @@ function tabLook() {
       '<span>Тема и палитра применяются ко всему окну. Палитры используют те же акценты, что и мобильная версия ECHOES.</span></div></div>';
 }
 
+function hotkeyLabel(value) {
+  const names = {
+    ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', win: 'Win',
+    lctrl: 'Левый Ctrl', rctrl: 'Правый Ctrl', lalt: 'Левый Alt', ralt: 'Правый Alt',
+    lshift: 'Левый Shift', rshift: 'Правый Shift', lwin: 'Левый Win', rwin: 'Правый Win',
+    space: 'Space', tab: 'Tab', enter: 'Enter', backspace: 'Backspace', delete: 'Delete',
+    insert: 'Insert', home: 'Home', end: 'End', pageup: 'Page Up', pagedown: 'Page Down',
+    up: '↑', down: '↓', left: '←', right: '→'
+  };
+  return String(value || '').split('+').map((part) => {
+    if (names[part]) return names[part];
+    if (part.length === 1) return part.toUpperCase();
+    if (/^f\d{1,2}$/.test(part)) return part.toUpperCase();
+    if (part.indexOf('num') === 0) return 'Num ' + part.slice(3);
+    return part;
+  }).join(' + ');
+}
+
 function tabRec() {
+  const dictationKey = S.settings.win.dictationKey || 'rctrl';
+  const mainHotkey = S.settings.win.mainHotkey || 'ctrl+alt+space';
   return '<div class="group"><div class="group-title">Источник звука</div><div class="settings-card"><div class="setting">' +
       '<div class="txt"><div class="s-title">Что записывать</div><div class="s-sub">Микрофон или всё, что играет в системе</div></div>' +
       '<div class="seg"><button data-act="source" data-v="mic" class="' + (S.settings.source === 'mic' ? 'on' : '') + '">' + svg('mic', 14) + 'Микрофон</button>' +
@@ -1692,10 +1715,12 @@ function tabRec() {
       '<div class="setting-slider"><input type="range" min="50" max="150" step="10" value="' + Math.round((S.settings.micGain || 1) * 100) + '" data-mic-gain>' +
         '<span class="sv" id="micGainVal">' + gainLabel(S.settings.micGain || 1) + '</span></div>' +
     '</div></div>' +
-    '<div class="group"><div class="group-title">Горячая клавиша</div><div class="settings-card"><div class="setting">' +
-      '<div class="txt"><div class="s-title">Начать запись из любого окна</div><div class="s-sub">Работает в фоне, даже если ECHOES свёрнут в трей</div></div>' +
-      '<span class="keycap"><span class="kbd">Ctrl</span><span class="kbd">Alt</span><span class="kbd">Space</span></span>' +
-    '</div></div></div>' +
+    '<div class="group"><div class="group-title">Горячие клавиши</div><div class="settings-card">' +
+      '<div class="setting"><div class="txt"><div class="s-title">Быстрая диктовка</div><div class="s-sub">Удерживайте назначенную клавишу или сочетание</div></div>' +
+      '<button class="hotkey-btn" data-act="capture-dictation">' + hotkeyLabel(dictationKey) + '</button></div>' +
+      '<div class="setting"><div class="txt"><div class="s-title">Начать запись из любого окна</div><div class="s-sub">Открывает экран записи, работает из трея</div></div>' +
+      '<button class="hotkey-btn" data-act="capture-main">' + hotkeyLabel(mainHotkey) + '</button></div>' +
+    '</div></div>' +
     '<div class="group"><div class="group-title">Захват системного звука</div><div class="callout">' + svg('info', 15) +
       '<span>ECHOES использует системный захват WebView2. Если браузер не передал звук, запись продолжится с микрофона.</span></div></div>';
 }

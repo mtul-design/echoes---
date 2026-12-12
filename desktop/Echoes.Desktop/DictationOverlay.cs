@@ -501,6 +501,7 @@ internal sealed class DictationOverlay : IDisposable
                 graphics.FillPath(fill, path);
                 graphics.DrawPath(border, path);
             }
+            var pill = RoundedRect(new RectangleF(0.5f, 0.5f, width - 1, height - 1), height / 2);
 
             var blink = 0.3 + 0.7 * (0.5 + 0.5 * Math.Sin(_blink * 1.6));
             var dotSize = 9 * s;
@@ -525,6 +526,8 @@ internal sealed class DictationOverlay : IDisposable
             }
 
             DrawViz(graphics, s, height);
+            DrawRadialFade(graphics, s, height, pill);
+            pill.Dispose();
         }
 
         PushBitmap(bitmap);
@@ -534,6 +537,25 @@ internal sealed class DictationOverlay : IDisposable
     {
         if (_renderViz == VizStyle.Bars) DrawSpectrum(graphics, s, height);
         else DrawWaves(graphics, s, height);
+    }
+
+    private void DrawRadialFade(Graphics graphics, float s, float height, GraphicsPath clip)
+    {
+        var centerX = 126 * s;
+        var centerY = height / 2;
+        var radiusX = 44 * s;
+        var radiusY = 22 * s;
+
+        graphics.SetClip(clip);
+        using var path = new GraphicsPath();
+        path.AddEllipse(centerX - radiusX, centerY - radiusY, radiusX * 2, radiusY * 2);
+        using var brush = new PathGradientBrush(path)
+        {
+            CenterColor = Color.FromArgb(0, 17, 19, 26),
+            SurroundColors = new[] { Color.FromArgb(246, 17, 19, 26) }
+        };
+        graphics.FillPath(brush, path);
+        graphics.ResetClip();
     }
 
     private void DrawWaves(Graphics graphics, float s, float height)
