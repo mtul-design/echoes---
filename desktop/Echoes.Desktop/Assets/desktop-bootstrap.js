@@ -107,9 +107,24 @@
     }
   };
 
+  const postOverlaySettings = () => {
+    try {
+      const raw = localStorage.getItem('echoes.desktop.v2.settings');
+      const settings = raw ? JSON.parse(raw) : {};
+      post({
+        type: 'overlay-settings',
+        viz: settings.viz === 'bars' ? 'bars' : 'waves',
+        palette: settings.palette || document.documentElement.dataset.palette || 'lavender'
+      });
+    } catch (e) {
+      post({ type: 'overlay-settings', viz: 'waves', palette: 'lavender' });
+    }
+  };
+
   window.addEventListener('load', () => {
     setTimeout(postWinSettings, 250);
     setTimeout(postSttSettings, 300);
+    setTimeout(postOverlaySettings, 310);
     setTimeout(postHistoryState, 350);
   });
 
@@ -119,6 +134,7 @@
     }
     if (event.target.closest && event.target.closest('[data-act]')) {
       setTimeout(postSttSettings, 60);
+      setTimeout(postOverlaySettings, 60);
     }
   });
 
@@ -137,6 +153,35 @@
         toast('Папка записей обновлена');
       } else if (data.type === 'audio-level') {
         rec.nativeLevel = Number(data.level) || 0;
+      } else if (data.type === 'dictation-result' && data.text) {
+        const text = String(data.text).trim();
+        if (!text) return;
+        try {
+          const iso = new Date().toISOString();
+          let title = 'Быстрая диктовка';
+          try { title = autoTitle(text) || title; } catch (e) { /* page not ready */ }
+          const item = normalizeRecord({
+            id: 'd' + Date.now(),
+            title: title,
+            createdAt: iso,
+            duration: Math.max(1, Math.round(Number(data.duration) || 1)),
+            audio: false,
+            source: 'mic',
+            text: text,
+            status: 'FINAL',
+            engine: 'GigaAM · локально',
+            revision: 1,
+            summary: null,
+            highlights: null
+          });
+          S.records.unshift(item);
+          persistRecords();
+          if (document.hasFocus()) nav('detail', item.id);
+          else renderMain();
+          toast(data.copied === false ? 'Добавлено в историю' : 'Текст скопирован и добавлен в историю');
+        } catch (e) {
+          try { toast('Текст скопирован'); } catch (e2) { /* page not ready */ }
+        }
       } else if (data.type === 'toast' && data.text) {
         toast(data.text);
       }

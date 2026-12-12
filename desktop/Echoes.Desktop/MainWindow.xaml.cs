@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Echoes.Desktop.Audio;
@@ -25,6 +26,12 @@ public sealed partial class MainWindow : Window
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hWnd);
 
     [DllImport("dwmapi.dll")]
@@ -33,6 +40,8 @@ public sealed partial class MainWindow : Window
     private readonly bool _startMinimized;
     private readonly string _assetsDir;
     private readonly GlobalHotkeys _hotkeys = new();
+    private readonly PushToTalk _pushToTalk = new();
+    private readonly LocalStt _localStt = new();
     private string _exportDir;
     private AppWindow? _appWindow;
     private IntPtr _hwnd;
@@ -43,6 +52,12 @@ public sealed partial class MainWindow : Window
     private bool _webReady;
     private SttSettings? _sttSettings;
     private SystemAudioSession? _systemAudio;
+    private DictationOverlay? _dictationOverlay;
+    private DictationSession? _dictationSession;
+    private CancellationTokenSource? _dictationCancellation;
+    private readonly Stopwatch _dictationWatch = new();
+    private bool _dictationBusy;
+    private bool _modelDownloadNotified;
 
     public MainWindow()
     {
@@ -62,6 +77,9 @@ public sealed partial class MainWindow : Window
         Directory.CreateDirectory(_exportDir);
 
         _hotkeys.HotkeyPressed += OnHotkeyPressed;
+        _pushToTalk.Pressed += OnPushToTalkPressed;
+        _pushToTalk.Released += OnPushToTalkReleased;
+        _pushToTalk.Cancelled += OnPushToTalkCancelled;
         AppWindow.Closing += OnAppWindowClosing;
         Closed += OnClosed;
     }
@@ -77,6 +95,20 @@ public sealed partial class MainWindow : Window
         ConfigureWindow();
         SetupTray();
         RegisterHotkeys();
+
+        try
+        {
+            _dictationOverlay = new DictationOverlay();
+        }
+        catch (Exception ex)
+        {
+            DesktopLog.Write("Dictation overlay failed: " + ex);
+        }
+
+        if (!_pushToTalk.Start())
+        {
+            ShowTrayBalloon("Диктовка недоступна", "Не удалось перехватить правый Ctrl.");
+        }
 
         try
         {
@@ -267,6 +299,12 @@ public sealed partial class MainWindow : Window
                         DesktopLog.Write($"STT settings: stt={_sttSettings?.Stt?.Count ?? 0}, text={_sttSettings?.Text?.Count ?? 0}");
                     }
                     break;
+                case "overlay-settings":
+                    var viz = root.TryGetProperty("viz", out var vizElement) ? vizElement.GetString() : null;
+                    var palette = root.TryGetProperty("palette", out var paletteElement) ? paletteElement.GetString() : null;
+                    _dictationOverlay?.SetStyle(viz, palette);
+                    DesktopLog.Write($"Overlay style: viz={viz}, palette={palette}");
+                    break;
                 case "system-audio-start":
                     StartSystemAudio();
                     break;
@@ -447,6 +485,165 @@ public sealed partial class MainWindow : Window
             ShowFromTray();
             SendToWeb(new { type = "hotkey" });
         });
+    }
+
+    private void OnPushToTalkPressed()
+    {
+        if (_dictationBusy) return;
+
+        _dictationBusy = true;
+        _dictationCancellation = new CancellationTokenSource();
+        _dictationWatch.Restart();
+
+        var session = new DictationSession();
+        session.LevelChanged += OnDictationLevel;
+        try
+        {
+            session.Start();
+        }
+        catch (Exception ex)
+        {
+            session.LevelChanged -= OnDictationLevel;
+            session.Dispose();
+            _dictationBusy = false;
+            _dictationCancellation.Dispose();
+            _dictationCancellation = null;
+            DesktopLog.Write("Dictation mic failed: " + ex.Message);
+            ShowTrayBalloon("Диктовка недоступна", "Не удалось открыть микрофон: " + ex.Message);
+            return;
+        }
+
+        _dictationSession = session;
+        ShowOverlay(overlay => overlay.BeginListening());
+        DesktopLog.Write("Dictation started");
+    }
+
+    private async void OnPushToTalkReleased()
+    {
+        var session = _dictationSession;
+        if (session == null) return;
+        _dictationSession = null;
+        session.LevelChanged -= OnDictationLevel;
+        _dictationWatch.Stop();
+
+        _dictationOverlay?.Dismiss();
+
+        var cancellation = _dictationCancellation;
+        var duration = Math.Clamp((int)Math.Round(_dictationWatch.Elapsed.TotalSeconds), 1, 3600);
+        var status = new Action<string, string>((title, _) =>
+        {
+            if (!_modelDownloadNotified && title.StartsWith("Скачиваем", StringComparison.Ordinal))
+            {
+                _modelDownloadNotified = true;
+                ShowTrayBalloon("Первый запуск диктовки", "Скачиваем модель GigaAM-v3 (215 МБ, один раз).");
+            }
+        });
+        var progress = new Action<double>(_ => { });
+
+        try
+        {
+            var wav = session.Stop();
+            if (string.IsNullOrWhiteSpace(wav) || !File.Exists(wav) || new FileInfo(wav).Length < 4096)
+            {
+                DesktopLog.Write("Dictation too short");
+                ShowTrayBalloon("Диктовка", "Запись слишком короткая.");
+                return;
+            }
+
+            var text = await _localStt.TranscribeAsync(
+                wav,
+                status,
+                progress,
+                cancellation?.Token ?? CancellationToken.None);
+
+            if (cancellation?.IsCancellationRequested == true) return;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                DesktopLog.Write("Dictation empty");
+                ShowTrayBalloon("Диктовка", "Речь не распознана.");
+                return;
+            }
+
+            var copied = TextDelivery.TryCopy(text);
+            SendToWeb(new { type = "dictation-result", text, duration, copied });
+            if (!copied)
+            {
+                DesktopLog.Write("Dictation clipboard failed");
+                ShowTrayBalloon("Диктовка", "Не удалось скопировать текст, но он добавлен в историю.");
+            }
+            else if (!IsWindowVisible(_hwnd) || IsIconic(_hwnd))
+            {
+                ShowTrayBalloon("Скопировано в буфер", Shorten(text, 120));
+            }
+
+            DesktopLog.Write($"Dictation done: length={text.Length}, copied={copied}");
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled while the model was loading or downloading.
+        }
+        catch (Exception ex)
+        {
+            DesktopLog.Write("Dictation failed: " + ex);
+            ShowTrayBalloon("Диктовка не удалась", ex.Message);
+        }
+        finally
+        {
+            session.DeleteFile();
+            session.Dispose();
+            cancellation?.Dispose();
+            if (ReferenceEquals(_dictationCancellation, cancellation)) _dictationCancellation = null;
+            _dictationBusy = false;
+        }
+    }
+
+    private void OnPushToTalkCancelled()
+    {
+        var session = _dictationSession;
+        if (session == null)
+        {
+            _dictationOverlay?.Dismiss();
+            return;
+        }
+
+        _dictationCancellation?.Cancel();
+        _dictationSession = null;
+        session.LevelChanged -= OnDictationLevel;
+        try { session.Stop(); } catch { }
+        session.DeleteFile();
+        session.Dispose();
+        _dictationWatch.Stop();
+
+        _dictationBusy = false;
+        _dictationCancellation?.Dispose();
+        _dictationCancellation = null;
+        _dictationOverlay?.Dismiss();
+        DesktopLog.Write("Dictation cancelled");
+    }
+
+    private void OnDictationLevel(double level)
+    {
+        DispatcherQueue.TryEnqueue(() => _dictationOverlay?.SetLevel(level));
+    }
+
+    private void ShowOverlay(Action<DictationOverlay> update)
+    {
+        var overlay = _dictationOverlay;
+        if (overlay == null) return;
+        if (!DispatcherQueue.HasThreadAccess)
+        {
+            DispatcherQueue.TryEnqueue(() => ShowOverlay(update));
+            return;
+        }
+
+        try
+        {
+            update(overlay);
+        }
+        catch (Exception ex)
+        {
+            DesktopLog.Write("Overlay update failed: " + ex.Message);
+        }
     }
 
     private void TrayOpen_Click(object sender, RoutedEventArgs e) => ShowFromTray();
@@ -657,10 +854,33 @@ public sealed partial class MainWindow : Window
         try { File.Delete(path); } catch { }
     }
 
+    private static string Shorten(string value, int max)
+    {
+        var text = value.Replace("\r", " ").Replace("\n", " ").Trim();
+        return text.Length <= max ? text : text[..max] + "…";
+    }
+
     private void OnClosed(object sender, WindowEventArgs args)
     {
         DesktopLog.Write("MainWindow closed");
         CancelSystemAudio();
+
+        _pushToTalk.Dispose();
+        _dictationCancellation?.Cancel();
+        var session = _dictationSession;
+        _dictationSession = null;
+        if (session != null)
+        {
+            session.LevelChanged -= OnDictationLevel;
+            try { session.Dispose(); } catch { }
+        }
+        _dictationCancellation?.Dispose();
+        _dictationCancellation = null;
+
+        _dictationOverlay?.Dispose();
+        _dictationOverlay = null;
+        _localStt.Dispose();
+
         _hotkeys.Dispose();
         try { Tray.Dispose(); } catch { }
     }
