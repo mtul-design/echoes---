@@ -1164,9 +1164,33 @@ const rec = {
   timerId: null, wordId: null, savedAt: 0, srTimer: null,
   committed: [], pending: [], int: '', pos: { p: 0, w: 0 },
   src: 'mic', sim: true, stream: null, ctx: null, an: null, sr: null,
+  nativeAudio: false, nativeLevel: 0,
   textEl: null, interimEl: null, curP: null, needPara: true,
   stick: true, ended: false
 };
+
+/* Desktop host: system audio is captured by the native WinUI shell. */
+const desktopHost = window.chrome && window.chrome.webview ? window.chrome.webview : null;
+let nativeAudioDone = null;
+function postDesktop(message) {
+  try { if (desktopHost) desktopHost.postMessage(message); } catch (e) {}
+}
+if (desktopHost) {
+  desktopHost.addEventListener('message', (event) => {
+    const data = event.data || {};
+    if (data.type === 'system-audio-result') {
+      const done = nativeAudioDone;
+      nativeAudioDone = null;
+      if (done) done(String(data.text || '').trim());
+    } else if (data.type === 'system-audio-error') {
+      rec.nativeAudio = false;
+      const done = nativeAudioDone;
+      nativeAudioDone = null;
+      if (done) done('');
+      toast(data.error || 'Системный звук недоступен');
+    }
+  });
+}
 
 /* ================= persist / theme ================= */
 const persistSettings = () => LS.set(K.settings, S.settings);
@@ -1439,9 +1463,6 @@ function homeView() {
       '<div class="seg home-source" role="group" aria-label="Источник звука">' +
         '<button data-act="source" data-v="mic" class="' + (!isOut ? 'on' : '') + '">' + svg('mic', 14) + 'Микрофон</button>' +
         '<button data-act="source" data-v="out" class="' + (isOut ? 'on' : '') + '">' + svg('speaker', 14) + 'Динамики</button>' +
-      '</div>' +
-      '<div class="hotkey-hint hotkey-main">' +
-        '<span class="kbd">Ctrl</span><span>+</span><span class="kbd">M</span><span class="hotkey-label">быстрая диктовка</span>' +
       '</div>' +
     '</div>' +
   '</div></div>';
@@ -1800,6 +1821,7 @@ function resetRecording() {
   rec.committed = []; rec.pending = []; rec.pos = { p: 0, w: 0 };
   rec.int = ''; rec.needPara = true; rec.curP = null; rec.stick = true;
   rec.base = 0; rec.elapsed = 0; rec.paused = false; rec.ended = false;
+  rec.nativeAudio = false; rec.nativeLevel = 0;
   rec.textEl = null; rec.interimEl = null; rec.srFinal = '';
 }
 function fullTranscript() {
@@ -1993,6 +2015,13 @@ async function startRecording() {
 async function acquireAudio() {
   let stream = null;
   try {
+    if (rec.src === 'out' && desktopHost) {
+      rec.nativeAudio = true;
+      rec.nativeLevel = 0;
+      rec.sim = false;
+      postDesktop({ type: 'system-audio-start' });
+      return;
+    }
     if (rec.src === 'mic') {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } else {
@@ -2028,6 +2057,7 @@ function stopSpeech() {
 }
 function startSpeech() {
   stopSpeech();
+  if (rec.nativeAudio) { rec.sim = false; return; }
   if (rec.src !== 'mic' || !S.settings.liveText || S.demo.noModel || isOffline()) { rec.sim = true; return; }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { rec.sim = true; return; }
@@ -2100,7 +2130,18 @@ function stopStream() {
   if (rec.ctx) { try { rec.ctx.close(); } catch (e) {} rec.ctx = null; }
   rec.an = null;
 }
-function stopRec() {
+function stopNativeAudio() {
+  if (!rec.nativeAudio) return Promise.resolve('');
+  rec.nativeAudio = false;
+  return new Promise((resolve) => {
+    nativeAudioDone = resolve;
+    postDesktop({ type: 'system-audio-stop' });
+    setTimeout(() => {
+      if (nativeAudioDone === resolve) { nativeAudioDone = null; resolve(''); }
+    }, 90000);
+  });
+}
+async function stopRec() {
   if (!rec.running) return;
   rec.elapsed = currentElapsed();
   rec.running = false;
@@ -2109,12 +2150,18 @@ function stopRec() {
   clearInterval(rec.wordId); rec.wordId = null;
   clearInterval(rec.timerId); rec.timerId = null;
   stopSpeech();
+  let nativeText = '';
+  if (rec.nativeAudio) {
+    toast('Обрабатываем системный звук…');
+    nativeText = await stopNativeAudio();
+  }
   stopStream();
   stopViz();
-  if (!S.settings.liveText || S.demo.noModel) {
+  if (rec.src === 'mic' && (!S.settings.liveText || S.demo.noModel)) {
     LIVE_SCRIPT.slice(0, 2).join(' ').split(/\s+/).forEach((w) => commitWord(w, false));
     rec.pending = [];
   }
+  if (nativeText) nativeText.split(/\s+/).filter(Boolean).forEach((w) => commitWord(w, false));
   flushPending();
   setInterim('');
   if (rec.interimEl) { rec.interimEl.remove(); rec.interimEl = null; }
@@ -2142,6 +2189,15 @@ function cleanupRecording() {
   clearInterval(rec.wordId); rec.wordId = null;
   clearInterval(rec.timerId); rec.timerId = null;
   stopSpeech();
+  if (rec.nativeAudio) {
+    rec.nativeAudio = false;
+    postDesktop({ type: 'system-audio-cancel' });
+  }
+  if (nativeAudioDone) {
+    const done = nativeAudioDone;
+    nativeAudioDone = null;
+    done('');
+  }
   stopStream();
   stopViz();
 }
@@ -2312,6 +2368,7 @@ function buildViz() {
   }
 }
 function analyserLevel() {
+  if (rec.nativeAudio) return Math.min(1, rec.nativeLevel || 0);
   if (!rec.an) return null;
   const data = new Uint8Array(rec.an.fftSize);
   rec.an.getByteTimeDomainData(data);

@@ -12,5 +12,14 @@ dotnet publish $project `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -o $output
 
+$assets = Join-Path $output "Assets"
+New-Item -ItemType Directory -Path $assets -Force | Out-Null
+Copy-Item (Join-Path $root "Echoes.Desktop\Assets\desktop-bootstrap.js") $assets -Force
+Copy-Item (Join-Path $root "Echoes.Desktop\Assets\echoes.ico") $assets -Force
+$prototype = Get-ChildItem (Join-Path $root "..\prototype") -Filter "ECHOES*.html" | Select-Object -First 1
+if ($prototype) {
+    Copy-Item $prototype.FullName (Join-Path $assets "echoes.html") -Force
+}
+
 Write-Host ""
 Write-Host "ECHOES published to: $output\ECHOES.exe"

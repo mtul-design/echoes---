@@ -1,19 +1,20 @@
 ﻿using System.Threading;
-using System.Windows;
+using Microsoft.UI.Xaml;
 
 namespace Echoes.Desktop;
 
-public partial class App : System.Windows.Application
+public partial class App : Application
 {
     private Mutex? _singleInstance;
 
-    protected override void OnStartup(StartupEventArgs e)
+    public static MainWindow? MainWindow { get; private set; }
+
+    public App()
     {
-        DesktopLog.Write("App.OnStartup");
-        DispatcherUnhandledException += (_, args) =>
-        {
-            DesktopLog.Write("UNHANDLED: " + args.Exception);
-        };
+        DesktopLog.Write("App ctor");
+        InitializeComponent();
+        RequestedTheme = ApplicationTheme.Dark;
+
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             DesktopLog.Write("DOMAIN UNHANDLED: " + args.ExceptionObject);
@@ -22,22 +23,23 @@ public partial class App : System.Windows.Application
         {
             DesktopLog.Write("TASK UNHANDLED: " + args.Exception);
         };
+        UnhandledException += (_, args) =>
+        {
+            DesktopLog.Write("UNHANDLED: " + args.Exception);
+        };
 
         _singleInstance = new Mutex(true, "ECHOES.Desktop.SingleInstance", out var created);
         if (!created)
         {
             DesktopLog.Write("Second instance; exiting");
-            Shutdown();
-            return;
+            Environment.Exit(0);
         }
-
-        base.OnStartup(e);
     }
 
-    protected override void OnExit(ExitEventArgs e)
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        DesktopLog.Write("App.OnExit");
-        _singleInstance?.Dispose();
-        base.OnExit(e);
+        DesktopLog.Write("App.OnLaunched");
+        MainWindow = new MainWindow();
+        MainWindow.Activate();
     }
 }

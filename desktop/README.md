@@ -1,26 +1,21 @@
 # ECHOES for Windows
 
-Windows 11 desktop app. WPF is only the native host: the whole interface is rendered by **WebView2 from the same HTML/CSS/JS prototype** (`prototype/ECHOES — десктоп.html`), so the UI stays HTML and modern.
+Windows 11 desktop app. The native shell is **WinUI 3**, the whole interface is rendered by **WebView2** from the HTML prototype (`prototype/ECHOES — десктоп.html`).
 
 ## What works
 
-- Custom HTML titlebar: drag, resize from any edge, minimize, maximize, close dialog, tray.
-- History sidebar with a show/hide button next to the ECHOES logo.
+- Native WinUI 3 window with working move, resize, minimize, maximize and close.
+- Custom title bar with the ECHOES logo, history toggle and native caption buttons.
+- History sidebar with a show/hide button next to the logo.
 - Input switch on the home screen: **Микрофон / Динамики**.
-- **Ctrl+M quick dictation:** hold the shortcut, speak, release. A small overlay appears at the bottom of the screen over a dark gradient. The WAV is sent to the configured STT API; the result is copied to the clipboard and pasted into the focused text field when possible.
-- Tray icon and `Ctrl+Alt+Space` for opening the normal recording flow.
+- Recording screen, history, trash, settings, AI/model settings and export screens from the prototype.
+- Tray icon and `Ctrl+Alt+Space` to open the recording screen.
 - Optional start with Windows, working in tray.
 - Microphone permission for the HTML recorder.
+- System sound through Windows WASAPI loopback; no screen capture or screen sharing.
 - Persistent history/settings through WebView2 `localStorage`.
 - Export TXT/MD/DOCX to `%USERPROFILE%\Documents\ECHOES`.
 - Folder picker for exports.
-- All prototype screens except the removed demo panel.
-
-## Configure quick dictation
-
-Open **ECHOES → AI и модели → Распознавание речи → По API** and add an OpenAI-compatible transcription endpoint (Polza, OpenAI or Groq). The shortcut uses the first configured STT connection; if none exists, it can reuse a compatible text API connection.
-
-The key is stored in the local WebView2 profile. `ECHOES_STT_BASE`, `ECHOES_STT_KEY` and `ECHOES_STT_MODEL` environment variables can also be used by advanced setups.
 
 ## Build
 
@@ -51,8 +46,8 @@ The `Assets` folder must stay next to `ECHOES.exe` (the script copies it).
 
 ## Current limits
 
-- The normal in-app live-text flow uses the browser SpeechRecognition API when WebView2 exposes it; otherwise the prototype demo stream is used. Quick dictation is the real API-backed flow.
-- System-sound capture depends on WebView2 screen capture; native WASAPI loopback is the next step.
+- The in-app live-text flow uses the browser SpeechRecognition API when WebView2 exposes it; otherwise the prototype demo stream is used.
+- System-sound transcription requires an OpenAI-compatible STT endpoint in the app settings or the `ECHOES_STT_BASE` / `ECHOES_STT_KEY` / `ECHOES_STT_MODEL` environment variables.
 - Local GigaAM/Whisper models are not wired yet.
 - AI insights in the detail screen still use the local demo / AI handoff.
 - The prototype HTML remains the single source of UI; edits to `prototype/ECHOES — десктоп.html` automatically flow into the app on the next build.

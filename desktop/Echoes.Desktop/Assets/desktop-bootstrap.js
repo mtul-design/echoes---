@@ -24,13 +24,7 @@
       box-shadow: none !important;
     }
     html[data-echoes-desktop] .titlebar {
-      cursor: grab;
-    }
-    html[data-echoes-desktop] .titlebar:active {
-      cursor: grabbing;
-    }
-    html[data-echoes-desktop] .titlebar button {
-      cursor: pointer;
+      display: none !important;
     }
   `;
 
@@ -49,34 +43,21 @@
     applyCss();
   }
 
-  // Native titlebar: drag anywhere except interactive controls.
-  document.addEventListener('mousedown', (event) => {
-    if (event.button !== 0) return;
-    const titlebar = event.target.closest && event.target.closest('.titlebar');
-    if (!titlebar) return;
-    if (event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) return;
-    event.preventDefault();
-    post({ type: event.detail === 2 ? 'maximize' : 'drag' });
-  }, true);
+  const postHistoryState = () => {
+    try {
+      const shell = document.querySelector('.app-body');
+      post({ type: 'history-state', hidden: !!(shell && shell.classList.contains('history-hidden')) });
+    } catch (e) {
+      post({ type: 'history-state', hidden: false });
+    }
+  };
 
-  // Window controls and desktop-only actions are handled natively.
+  // Desktop-only actions are handled by the WinUI host.
   document.addEventListener('click', (event) => {
     const target = event.target.closest && event.target.closest('[data-act]');
     if (!target) return;
     const act = target.dataset.act;
 
-    if (act === 'win-min') {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      post({ type: 'minimize' });
-      return;
-    }
-    if (act === 'win-max') {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      post({ type: 'maximize' });
-      return;
-    }
     if (act === 'win-tray' || act === 'win-exit') {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -88,6 +69,10 @@
       event.preventDefault();
       event.stopImmediatePropagation();
       post({ type: 'pick-folder' });
+      return;
+    }
+    if (act === 'toggle-history') {
+      setTimeout(postHistoryState, 0);
     }
   }, true);
 
@@ -125,7 +110,9 @@
   window.addEventListener('load', () => {
     setTimeout(postWinSettings, 250);
     setTimeout(postSttSettings, 300);
+    setTimeout(postHistoryState, 350);
   });
+
   document.addEventListener('click', (event) => {
     if (event.target.closest && event.target.closest('[data-act="toggle-win"]')) {
       setTimeout(postWinSettings, 0);
@@ -148,6 +135,8 @@
         persistSettings();
         if (ui.view === 'settings') renderMain();
         toast('Папка записей обновлена');
+      } else if (data.type === 'audio-level') {
+        rec.nativeLevel = Number(data.level) || 0;
       } else if (data.type === 'toast' && data.text) {
         toast(data.text);
       }

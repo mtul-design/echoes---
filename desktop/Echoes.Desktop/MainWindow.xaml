@@ -1,80 +1,118 @@
 ﻿<Window x:Class="Echoes.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        mc:Ignorable="d"
-        Title="ECHOES"
-        Width="1240"
-        Height="820"
-        MinWidth="760"
-        MinHeight="560"
-        WindowStartupLocation="CenterScreen"
-        WindowStyle="None"
-        ResizeMode="CanResize"
-        Background="#08090E"
-        Icon="Assets/echoes.ico"
-        UseLayoutRounding="True"
-        SnapsToDevicePixels="True">
+        xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+        xmlns:tb="using:H.NotifyIcon"
+        Title="ECHOES">
 
-    <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="0"
-                      ResizeBorderThickness="8"
-                      GlassFrameThickness="0"
-                      CornerRadius="0"
-                      UseAeroCaptionButtons="False" />
-    </WindowChrome.WindowChrome>
-
-    <Grid Background="#08090E">
+    <Grid x:Name="RootGrid" Background="#08090E" Loaded="RootGrid_Loaded">
         <Grid.RowDefinitions>
-            <RowDefinition Height="6" />
+            <RowDefinition Height="46" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="6" />
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="6" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="6" />
-        </Grid.ColumnDefinitions>
 
-        <wv2:WebView2 x:Name="Browser" Grid.Row="1" Grid.Column="1" />
+        <Grid x:Name="TitleBarRoot"
+              Background="#0E1017"
+              BorderBrush="#1E2230"
+              BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="150" />
+            </Grid.ColumnDefinitions>
 
-        <Border Grid.Row="0" Grid.Column="0" Background="Transparent" Cursor="SizeNWSE" Tag="13" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="0" Grid.Column="1" Background="Transparent" Cursor="SizeNS" Tag="12" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="0" Grid.Column="2" Background="Transparent" Cursor="SizeNESW" Tag="14" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="1" Grid.Column="0" Background="Transparent" Cursor="SizeWE" Tag="10" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="1" Grid.Column="2" Background="Transparent" Cursor="SizeWE" Tag="11" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="2" Grid.Column="0" Background="Transparent" Cursor="SizeNESW" Tag="16" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="2" Grid.Column="1" Background="Transparent" Cursor="SizeNS" Tag="15" MouseLeftButtonDown="ResizeEdge" />
-        <Border Grid.Row="2" Grid.Column="2" Background="Transparent" Cursor="SizeNWSE" Tag="17" MouseLeftButtonDown="ResizeEdge" />
-
-        <Grid x:Name="Splash" Grid.RowSpan="3" Grid.ColumnSpan="3" Background="#08090E">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                <Border Width="64"
-                        Height="64"
-                        CornerRadius="18"
-                        Background="#7A5CFF"
-                        HorizontalAlignment="Center">
+            <StackPanel Orientation="Horizontal"
+                        Spacing="10"
+                        Margin="14,0,0,0"
+                        VerticalAlignment="Center">
+                <Border Width="26"
+                        Height="26"
+                        CornerRadius="9"
+                        Background="#7A5CFF">
                     <TextBlock Text="E"
                                Foreground="White"
-                               FontSize="30"
+                               FontSize="15"
                                FontWeight="SemiBold"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                 </Border>
                 <TextBlock Text="ECHOES"
-                           Margin="0,18,0,0"
                            Foreground="#F2F4F8"
-                           FontSize="16"
+                           FontSize="11.5"
                            FontWeight="SemiBold"
-                           HorizontalAlignment="Center" />
-                <TextBlock Text="Загрузка…"
-                           Margin="0,6,0,0"
-                           Foreground="#8A93A8"
-                           FontSize="12"
-                           HorizontalAlignment="Center" />
+                           CharacterSpacing="180"
+                           VerticalAlignment="Center" />
+                <Button x:Name="HistoryButton"
+                        Width="30"
+                        Height="30"
+                        Padding="0"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        CornerRadius="8"
+                        Click="HistoryButton_Click"
+                        ToolTipService.ToolTip="Скрыть историю"
+                        AutomationProperties.Name="Скрыть историю">
+                    <SymbolIcon x:Name="HistoryIcon"
+                                Symbol="OpenPane"
+                                Foreground="#8A93A8" />
+                </Button>
             </StackPanel>
+
+            <Border x:Name="DragRegion"
+                    Grid.Column="1"
+                    Background="Transparent" />
+
+            <Grid Grid.Column="2" />
         </Grid>
+
+        <Grid Grid.Row="1">
+            <controls:WebView2 x:Name="Browser" />
+
+            <Grid x:Name="Splash" Background="#08090E">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Width="64"
+                            Height="64"
+                            CornerRadius="18"
+                            Background="#7A5CFF"
+                            HorizontalAlignment="Center">
+                        <TextBlock Text="E"
+                                   Foreground="White"
+                                   FontSize="30"
+                                   FontWeight="SemiBold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="ECHOES"
+                               Margin="0,18,0,0"
+                               Foreground="#F2F4F8"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center" />
+                    <TextBlock x:Name="SplashStatus"
+                               Text="Загрузка…"
+                               Margin="0,6,0,0"
+                               Foreground="#8A93A8"
+                               FontSize="12"
+                               HorizontalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <tb:TaskbarIcon x:Name="Tray"
+                        Grid.RowSpan="2"
+                        ToolTipText="ECHOES — запись и расшифровка"
+                        IconSource="Assets/echoes.ico"
+                        MenuActivation="RightClick"
+                        NoLeftClickDelay="True">
+            <tb:TaskbarIcon.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem Text="Открыть ECHOES" Click="TrayOpen_Click" />
+                    <MenuFlyoutItem Text="Начать запись" Click="TrayRecord_Click" />
+                    <MenuFlyoutItem Text="Настройки" Click="TraySettings_Click" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem Text="Выход" Click="TrayExit_Click" />
+                </MenuFlyout>
+            </tb:TaskbarIcon.ContextFlyout>
+        </tb:TaskbarIcon>
     </Grid>
 </Window>
