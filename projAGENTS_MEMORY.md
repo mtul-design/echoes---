@@ -206,6 +206,7 @@
 - HTML-titlebar скрыт в десктопе; панель ECHOES + переключатель истории нарисованы в XAML и связаны с HTML через `history-state`.
 - Трей (H.NotifyIcon.WinUI), `Ctrl+Alt+Space`, автозапуск, выбор папки экспорта и загрузки — в нативной оболочке.
 - Системный звук («Динамики») пишется через NAudio WASAPI loopback, без `getDisplayMedia` и шаринга экрана; WAV конвертируется в 16 кГц mono PCM и уходит в STT.
+- Loopback сам выбирает активный render-endpoint по пиковому уровню (`RenderAudioDevicePicker`), иначе default; это нужно, когда браузер выводит звук на «Динамики», а системный default — наушники. В режиме `builtin` системный звук режется на куски 4–6 с по тишине, каждый кусок сразу расшифровывается GigaAM и уходит в UI (`system-audio-chunk`), поэтому текст идёт потоком; полный raw-WAV при этом не хранится. В `api` — один файл целиком в облако после остановки. WASAPI loopback не отдаёт пакеты, пока на устройстве нет активного потока; пустая запись показывает понятную ошибку.
 - Быстрая диктовка `Ctrl+M` и полноэкранный оверлей удалены; остаются базовые экраны и запись внутри приложения.
 - Сборка: `dotnet build desktop/Echoes.Desktop.sln -c Debug`; публикация: `desktop/publish.ps1` -> `desktop/dist/win-x64/ECHOES.exe` (self-contained).
 - Ветка desktop-приложения: `feat/windows-desktop`.

@@ -1167,7 +1167,7 @@ const rec = {
   timerId: null, wordId: null, savedAt: 0, srTimer: null,
   committed: [], pending: [], int: '', pos: { p: 0, w: 0 },
   src: 'mic', sim: true, stream: null, ctx: null, an: null, sr: null,
-  nativeAudio: false, nativeLevel: 0,
+  nativeAudio: false, nativeLevel: 0, nativeLive: false,
   textEl: null, interimEl: null, curP: null, needPara: true,
   stick: true, ended: false
 };
@@ -1181,7 +1181,13 @@ function postDesktop(message) {
 if (desktopHost) {
   desktopHost.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.type === 'system-audio-result') {
+    if (data.type === 'system-audio-chunk') {
+      const text = String(data.text || '').trim();
+      if (!text || rec.src !== 'out') return;
+      rec.nativeLive = true;
+      text.split(/\s+/).filter(Boolean).forEach((w) => commitWord(w, false));
+      updateTrUI();
+    } else if (data.type === 'system-audio-result') {
       const done = nativeAudioDone;
       nativeAudioDone = null;
       if (done) done(String(data.text || '').trim());
@@ -1722,7 +1728,7 @@ function tabRec() {
       '<button class="hotkey-btn" data-act="capture-main">' + hotkeyLabel(mainHotkey) + '</button></div>' +
     '</div></div>' +
     '<div class="group"><div class="group-title">Захват системного звука</div><div class="callout">' + svg('info', 15) +
-      '<span>ECHOES использует системный захват WebView2. Если браузер не передал звук, запись продолжится с микрофона.</span></div></div>';
+      '<span>Звук пишется напрямую из Windows (WASAPI loopback). ECHOES выбирает устройство, на котором сейчас играет звук, иначе — устройство по умолчанию.</span></div></div>';
 }
 
 function settingRow(title, sub, cls, on, act, v) {
@@ -1846,7 +1852,7 @@ function resetRecording() {
   rec.committed = []; rec.pending = []; rec.pos = { p: 0, w: 0 };
   rec.int = ''; rec.needPara = true; rec.curP = null; rec.stick = true;
   rec.base = 0; rec.elapsed = 0; rec.paused = false; rec.ended = false;
-  rec.nativeAudio = false; rec.nativeLevel = 0;
+  rec.nativeAudio = false; rec.nativeLevel = 0; rec.nativeLive = false;
   rec.textEl = null; rec.interimEl = null; rec.srFinal = '';
 }
 function fullTranscript() {
@@ -2163,7 +2169,7 @@ function stopNativeAudio() {
     postDesktop({ type: 'system-audio-stop' });
     setTimeout(() => {
       if (nativeAudioDone === resolve) { nativeAudioDone = null; resolve(''); }
-    }, 90000);
+    }, 600000);
   });
 }
 async function stopRec() {
@@ -2186,7 +2192,8 @@ async function stopRec() {
     LIVE_SCRIPT.slice(0, 2).join(' ').split(/\s+/).forEach((w) => commitWord(w, false));
     rec.pending = [];
   }
-  if (nativeText) nativeText.split(/\s+/).filter(Boolean).forEach((w) => commitWord(w, false));
+  if (nativeText && !rec.nativeLive) nativeText.split(/\s+/).filter(Boolean).forEach((w) => commitWord(w, false));
+  rec.nativeLive = false;
   flushPending();
   setInterim('');
   if (rec.interimEl) { rec.interimEl.remove(); rec.interimEl = null; }

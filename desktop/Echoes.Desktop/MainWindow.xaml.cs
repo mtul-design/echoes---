@@ -1,4 +1,5 @@
-﻿using System.Diagnostics;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -52,6 +53,7 @@ public sealed partial class MainWindow : Window
     private bool _webReady;
     private SttSettings? _sttSettings;
     private SystemAudioSession? _systemAudio;
+    private SystemChunkWorker? _systemChunks;
     private DictationOverlay? _dictationOverlay;
     private DictationSession? _dictationSession;
     private CancellationTokenSource? _dictationCancellation;
@@ -368,19 +370,26 @@ public sealed partial class MainWindow : Window
     {
         if (_systemAudio != null) return;
 
-        var session = new SystemAudioSession();
+        var chunked = !string.Equals(_sttSettings?.Mode, "api", StringComparison.OrdinalIgnoreCase);
+        var session = new SystemAudioSession(chunked);
+        var chunks = chunked ? new SystemChunkWorker(_localStt, OnSystemAudioChunkText) : null;
         session.LevelChanged += OnSystemAudioLevel;
+        if (chunks != null) session.ChunkReady += chunks.Add;
+
         try
         {
             session.Start();
             _systemAudio = session;
-            DesktopLog.Write("System audio capture started: " + session.Format);
-            SendToWeb(new { type = "system-audio-started" });
+            _systemChunks = chunks;
+            DesktopLog.Write($"System audio capture started: {session.DeviceName} · {session.Format}{(chunked ? " · chunks" : "")}");
+            SendToWeb(new { type = "system-audio-started", device = session.DeviceName });
         }
         catch (Exception ex)
         {
             session.LevelChanged -= OnSystemAudioLevel;
+            if (chunks != null) session.ChunkReady -= chunks.Add;
             session.Dispose();
+            chunks?.Cancel();
             DesktopLog.Write("System audio failed: " + ex.Message);
             SendToWeb(new { type = "system-audio-error", error = "Не удалось открыть системный звук: " + ex.Message });
         }
@@ -391,10 +400,17 @@ public sealed partial class MainWindow : Window
         DispatcherQueue.TryEnqueue(() => SendToWeb(new { type = "audio-level", level }));
     }
 
+    private void OnSystemAudioChunkText(string text)
+    {
+        DispatcherQueue.TryEnqueue(() => SendToWeb(new { type = "system-audio-chunk", text }));
+    }
+
     private async Task StopSystemAudioAsync()
     {
         var session = _systemAudio;
+        var chunks = _systemChunks;
         _systemAudio = null;
+        _systemChunks = null;
         if (session == null)
         {
             SendToWeb(new { type = "system-audio-result", text = "" });
@@ -402,6 +418,7 @@ public sealed partial class MainWindow : Window
         }
 
         session.LevelChanged -= OnSystemAudioLevel;
+        DesktopLog.Write($"System audio stop: {session.DeviceName}");
         string? wavPath = null;
         try
         {
@@ -416,12 +433,51 @@ public sealed partial class MainWindow : Window
             session.Dispose();
         }
 
-        if (string.IsNullOrWhiteSpace(wavPath) || !File.Exists(wavPath) || new FileInfo(wavPath).Length < 2048)
+        if (chunks != null)
         {
-            SendToWeb(new { type = "system-audio-result", text = "" });
+            session.ChunkReady -= chunks.Add;
+            var text = "";
+            try
+            {
+                text = await chunks.CompleteAsync();
+            }
+            catch (Exception ex)
+            {
+                DesktopLog.Write("System audio chunks failed: " + ex.Message);
+            }
+
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                SendToWeb(new { type = "system-audio-result", text });
+            }
+            else if (chunks.Processed == 0)
+            {
+                SendToWeb(new
+                {
+                    type = "system-audio-error",
+                    error = "Системный звук не записался. Проверьте, что звук воспроизводится, и повторите."
+                });
+            }
+            else
+            {
+                SendToWeb(new { type = "system-audio-error", error = "Речь не распознана." });
+            }
+
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(wavPath) || !File.Exists(wavPath) || new FileInfo(wavPath).Length < 2048)
+        {
+            DesktopLog.Write("System audio empty");
+            SendToWeb(new
+            {
+                type = "system-audio-error",
+                error = "Системный звук не записался. Проверьте, что звук воспроизводится, и повторите."
+            });
+            return;
+        }
+
+        DesktopLog.Write($"System audio ready, bytes={new FileInfo(wavPath).Length}");
         var config = ResolveSttConfig();
         if (config == null)
         {
@@ -430,7 +486,6 @@ public sealed partial class MainWindow : Window
                 type = "system-audio-error",
                 error = "API распознавания не настроен. Откройте ECHOES → AI и модели."
             });
-            TryDelete(wavPath);
             return;
         }
 
@@ -439,6 +494,12 @@ public sealed partial class MainWindow : Window
             DesktopLog.Write($"System STT request: {config.BaseUrl} model={config.Model}");
             var text = await SttClient.TranscribeAsync(wavPath, config, CancellationToken.None);
             DesktopLog.Write($"System STT result length={text.Length}");
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                SendToWeb(new { type = "system-audio-error", error = "Речь не распознана." });
+                return;
+            }
+
             SendToWeb(new { type = "system-audio-result", text });
         }
         catch (SttException ex)
@@ -448,8 +509,8 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DesktopLog.Write("System STT exception: " + ex.Message);
-            SendToWeb(new { type = "system-audio-error", error = "Не удалось распознать системный звук." });
+            DesktopLog.Write("System STT exception: " + ex);
+            SendToWeb(new { type = "system-audio-error", error = "Не удалось распознать системный звук: " + ex.Message });
         }
         finally
         {
@@ -460,11 +521,18 @@ public sealed partial class MainWindow : Window
     private void CancelSystemAudio()
     {
         var session = _systemAudio;
+        var chunks = _systemChunks;
         _systemAudio = null;
-        if (session == null) return;
-        session.LevelChanged -= OnSystemAudioLevel;
-        session.Dispose();
-        DesktopLog.Write("System audio cancelled");
+        _systemChunks = null;
+        if (session != null)
+        {
+            session.LevelChanged -= OnSystemAudioLevel;
+            if (chunks != null) session.ChunkReady -= chunks.Add;
+            session.Dispose();
+            DesktopLog.Write("System audio cancelled");
+        }
+
+        chunks?.Cancel();
     }
 
     private void SetupTray()
@@ -1151,6 +1219,109 @@ public sealed partial class MainWindow : Window
 
         _hotkeys.Dispose();
         try { Tray.Dispose(); } catch { }
+    }
+
+    private sealed class SystemChunkWorker
+    {
+        private readonly ConcurrentQueue<string> _queue = new();
+        private readonly SemaphoreSlim _signal = new(0);
+        private readonly CancellationTokenSource _cancellation = new();
+        private readonly LocalStt _stt;
+        private readonly Action<string> _onText;
+        private readonly Task _task;
+        private volatile bool _completed;
+        private int _processed;
+        private string _text = "";
+
+        public SystemChunkWorker(LocalStt stt, Action<string> onText)
+        {
+            _stt = stt;
+            _onText = onText;
+            _task = Task.Run(RunAsync);
+        }
+
+        public int Processed => Volatile.Read(ref _processed);
+
+        public void Add(string path)
+        {
+            if (_cancellation.IsCancellationRequested)
+            {
+                SystemAudioSession.TryDelete(path);
+                return;
+            }
+
+            _queue.Enqueue(path);
+            _signal.Release();
+        }
+
+        public async Task<string> CompleteAsync()
+        {
+            _completed = true;
+            _signal.Release();
+            await _task;
+            return _text.Trim();
+        }
+
+        public void Cancel()
+        {
+            _completed = true;
+            _cancellation.Cancel();
+            _signal.Release();
+            while (_queue.TryDequeue(out var path))
+            {
+                SystemAudioSession.TryDelete(path);
+            }
+        }
+
+        private async Task RunAsync()
+        {
+            while (true)
+            {
+                await _signal.WaitAsync();
+                while (_queue.TryDequeue(out var path))
+                {
+                    await ProcessAsync(path);
+                }
+
+                if (_completed) return;
+            }
+        }
+
+        private async Task ProcessAsync(string path)
+        {
+            string? wav = null;
+            try
+            {
+                if (_cancellation.IsCancellationRequested) return;
+                Interlocked.Increment(ref _processed);
+
+                wav = SystemAudioSession.ConvertTo16k(path);
+                if (wav == null) return;
+
+                var text = await _stt.TranscribeAsync(
+                    wav,
+                    (_, _) => { },
+                    _ => { },
+                    _cancellation.Token);
+                if (_cancellation.IsCancellationRequested || string.IsNullOrWhiteSpace(text)) return;
+
+                _text = (_text + " " + text.Trim()).Trim();
+                _onText(text.Trim());
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled by the user; the chunk files are deleted below.
+            }
+            catch (Exception ex)
+            {
+                DesktopLog.Write("System chunk STT failed: " + ex.Message);
+            }
+            finally
+            {
+                SystemAudioSession.TryDelete(path);
+                SystemAudioSession.TryDelete(wav);
+            }
+        }
     }
 
     private sealed class DelegateCommand(Action execute) : System.Windows.Input.ICommand

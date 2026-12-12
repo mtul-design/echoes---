@@ -5,17 +5,34 @@ namespace Echoes.Desktop.Audio;
 
 internal sealed class SystemAudioSession : IDisposable
 {
+    private const int ChunkMinSeconds = 4;
+    private const int ChunkMaxSeconds = 6;
+    private const double SilenceThreshold = 0.006;
+
     private readonly object _gate = new();
     private WasapiRecorder? _capture;
+    private MMDevice? _device;
     private WaveFileWriter? _writer;
+    private MemoryStream? _chunk;
     private WaveFormat? _format;
     private string? _path;
+    private long _chunkMinBytes;
+    private long _chunkMaxBytes;
+    private int _chunkIndex;
     private bool _started;
     private bool _stopped;
 
-    public event Action<double>? LevelChanged;
+    public SystemAudioSession(bool chunked = false)
+    {
+        Chunked = chunked;
+    }
 
+    public event Action<double>? LevelChanged;
+    public event Action<string>? ChunkReady;
+
+    public bool Chunked { get; }
     public string Format => _format == null ? "unknown" : $"{_format.SampleRate} Hz, {_format.Channels} ch, {_format.BitsPerSample} bit";
+    public string DeviceName { get; private set; } = "Системное устройство";
 
     public void Start()
     {
@@ -25,14 +42,31 @@ internal sealed class SystemAudioSession : IDisposable
         Directory.CreateDirectory(directory);
         _path = Path.Combine(directory, $"system-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.wav");
 
-        var capture = new WasapiRecorderBuilder()
+        var builder = new WasapiRecorderBuilder()
             .WithLoopbackCapture()
-            .WithBufferLength(50)
-            .Build();
+            .WithBufferLength(50);
+        _device = RenderAudioDevicePicker.Pick();
+        if (_device != null)
+        {
+            builder = builder.WithDevice(_device);
+            DeviceName = _device.FriendlyName;
+        }
+
+        var capture = builder.Build();
 
         _capture = capture;
         _format = capture.WaveFormat;
-        _writer = new WaveFileWriter(_path, capture.WaveFormat);
+        if (Chunked)
+        {
+            _chunk = new MemoryStream();
+            _chunkMinBytes = (long)_format.AverageBytesPerSecond * ChunkMinSeconds;
+            _chunkMaxBytes = (long)_format.AverageBytesPerSecond * ChunkMaxSeconds;
+        }
+        else
+        {
+            _writer = new WaveFileWriter(_path, capture.WaveFormat);
+        }
+
         capture.DataAvailable += OnDataAvailable;
         capture.StartRecording();
         _started = true;
@@ -44,9 +78,33 @@ internal sealed class SystemAudioSession : IDisposable
         long devicePosition,
         long qpcPosition)
     {
+        string? chunkPath = null;
         lock (_gate)
         {
-            _writer?.Write(buffer);
+            if (_chunk != null)
+            {
+                _chunk.Write(buffer);
+                if (_chunk.Length >= _chunkMinBytes)
+                {
+                    var silent = (flags & AudioClientBufferFlags.Silent) != 0;
+                    var chunkLevel = CalculateRms(buffer, _format);
+                    if (_chunk.Length >= _chunkMaxBytes ||
+                        silent ||
+                        (chunkLevel >= 0 && chunkLevel < SilenceThreshold))
+                    {
+                        chunkPath = EmitChunkLocked();
+                    }
+                }
+            }
+            else
+            {
+                _writer?.Write(buffer);
+            }
+        }
+
+        if (chunkPath != null)
+        {
+            ChunkReady?.Invoke(chunkPath);
         }
 
         if (!_started) return;
@@ -59,7 +117,7 @@ internal sealed class SystemAudioSession : IDisposable
 
     public string? Stop()
     {
-        if (_stopped) return _path;
+        if (_stopped) return Chunked ? null : _path;
         if (!_started) return null;
         _started = false;
         _stopped = true;
@@ -72,11 +130,31 @@ internal sealed class SystemAudioSession : IDisposable
             try { capture.Dispose(); } catch { }
         }
 
+        string? tailChunk = null;
         lock (_gate)
         {
-            try { _writer?.Flush(); } catch { }
-            try { _writer?.Dispose(); } catch { }
-            _writer = null;
+            if (Chunked)
+            {
+                tailChunk = EmitChunkLocked();
+            }
+            else
+            {
+                try { _writer?.Flush(); } catch { }
+                try { _writer?.Dispose(); } catch { }
+                _writer = null;
+            }
+        }
+
+        if (tailChunk != null)
+        {
+            ChunkReady?.Invoke(tailChunk);
+        }
+
+        if (Chunked)
+        {
+            TryDelete(_path);
+            _path = null;
+            return null;
         }
 
         var converted = ConvertTo16k(_path);
@@ -89,7 +167,33 @@ internal sealed class SystemAudioSession : IDisposable
         return _path;
     }
 
-    private static string? ConvertTo16k(string? source)
+    private string? EmitChunkLocked()
+    {
+        if (_chunk == null || _format == null || _chunk.Length == 0) return null;
+
+        var path = Path.Combine(
+            Path.GetDirectoryName(_path) ?? "",
+            Path.GetFileNameWithoutExtension(_path) + $"-part{_chunkIndex++}.wav");
+        try
+        {
+            using (var writer = new WaveFileWriter(path, _format))
+            {
+                var data = _chunk.GetBuffer();
+                writer.Write(data, 0, (int)_chunk.Length);
+            }
+
+            _chunk.SetLength(0);
+            return path;
+        }
+        catch
+        {
+            _chunk.SetLength(0);
+            TryDelete(path);
+            return null;
+        }
+    }
+
+    internal static string? ConvertTo16k(string? source)
     {
         if (string.IsNullOrWhiteSpace(source) || !File.Exists(source)) return null;
 
@@ -154,7 +258,7 @@ internal sealed class SystemAudioSession : IDisposable
         return samples == 0 ? -1 : Math.Sqrt(sum / samples);
     }
 
-    private static void TryDelete(string? path)
+    internal static void TryDelete(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
         try { File.Delete(path); } catch { }
@@ -164,17 +268,20 @@ internal sealed class SystemAudioSession : IDisposable
     {
         if (!_stopped)
         {
-            if (_started) Stop();
             TryDelete(_path);
             _path = null;
         }
 
         _capture?.Dispose();
         _capture = null;
+        _device?.Dispose();
+        _device = null;
         lock (_gate)
         {
             _writer?.Dispose();
             _writer = null;
+            _chunk?.Dispose();
+            _chunk = null;
         }
     }
 
@@ -182,5 +289,51 @@ internal sealed class SystemAudioSession : IDisposable
     {
         public WaveFormat WaveFormat => format;
         public int Read(Span<byte> buffer) => inner.Read(buffer);
+    }
+}
+
+/// <summary>Picks the render endpoint that is actually playing; the default device wins when all are silent.</summary>
+internal static class RenderAudioDevicePicker
+{
+    public static MMDevice? Pick()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var best = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            var bestPeak = Peak(best);
+
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                if (device.ID == best.ID)
+                {
+                    device.Dispose();
+                    continue;
+                }
+
+                var peak = Peak(device);
+                if (peak <= bestPeak + 0.0001f)
+                {
+                    device.Dispose();
+                    continue;
+                }
+
+                best.Dispose();
+                best = device;
+                bestPeak = peak;
+            }
+
+            return best;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static float Peak(MMDevice device)
+    {
+        try { return device.AudioMeterInformation.MasterPeakValue; }
+        catch { return 0; }
     }
 }

@@ -51,8 +51,8 @@ The `Assets` folder must stay next to `ECHOES.exe` (the script copies it).
 
 - The in-app live-text flow uses the browser SpeechRecognition API when WebView2 exposes it; otherwise the prototype demo stream is used.
 - Quick dictation uses the local GigaAM-v3 model. The model is downloaded on the first dictation to `%LOCALAPPDATA%\ECHOES\models\gigaam-v3`.
-- System-sound transcription requires an OpenAI-compatible STT endpoint in the app settings or the `ECHOES_STT_BASE` / `ECHOES_STT_KEY` / `ECHOES_STT_MODEL` environment variables.
-- Whisper local models are not wired on desktop yet.
+- System-sound transcription follows the selected mode: local GigaAM-v3 in «Встроенная» or an OpenAI-compatible STT endpoint in «По API» (settings or the `ECHOES_STT_BASE` / `ECHOES_STT_KEY` / `ECHOES_STT_MODEL` environment variables). In the built-in mode the loopback stream is cut into 4–6 s pieces at pauses and the text appears live while recording.
+- Whisper local models are not wired on desktop yet; the built-in mode always uses GigaAM-v3.
 - A bare letter or digit cannot be a global hotkey (it would block typing); add Ctrl/Alt/Shift. Bare modifiers are allowed for quick dictation only.
 - Right Ctrl is not received while an elevated window is focused (Windows UIPI restriction).
 - AI insights in the detail screen still use the local demo / AI handoff.
