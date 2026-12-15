@@ -75,6 +75,12 @@ fun pluralRecords(count: Int): String = when {
     else -> "записей"
 }
 
+fun pluralDays(count: Int): String = when {
+    count % 10 == 1 && count % 100 != 11 -> "день"
+    count % 10 in 2..4 && count % 100 !in 12..14 -> "дня"
+    else -> "дней"
+}
+
 fun autoTitle(text: String): String {
     var value = text.trim().replace(Regex("\\s+"), " ")
     if (value.isEmpty()) return "Запись"

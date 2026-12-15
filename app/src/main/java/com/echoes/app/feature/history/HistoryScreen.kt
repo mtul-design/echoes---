@@ -68,6 +68,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.echoes.app.R
+import com.echoes.app.core.audio.RecordingController
+import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionSummary
@@ -78,6 +80,7 @@ import com.echoes.app.ui.components.EchoChip
 import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.RecordingChip
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralRecords
@@ -91,16 +94,24 @@ import kotlinx.coroutines.launch
 @Composable
 fun HistoryScreen(
     sessionRepository: SessionRepository,
+    recordingController: RecordingController,
     onBack: () -> Unit,
     onOpenSession: (String) -> Unit,
+    onReturnToRecording: () -> Unit,
 ) {
     val viewModel: HistoryViewModel = viewModel(
-        factory = HistoryViewModel.factory(sessionRepository),
+        factory = HistoryViewModel.factory(sessionRepository, recordingController.sessionId),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val recordingState by recordingController.state.collectAsStateWithLifecycle()
+    val recordingPreparing by recordingController.preparing.collectAsStateWithLifecycle()
+    val recordingElapsed by recordingController.elapsedMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = LocalEchoesColors.current
+    val recordingActive = recordingPreparing ||
+        recordingState is RecordingState.Recording ||
+        recordingState is RecordingState.Paused
 
     var more by remember { mutableStateOf<SessionSummary?>(null) }
     var exportTarget by remember { mutableStateOf<Session?>(null) }
@@ -141,6 +152,13 @@ fun HistoryScreen(
                     color = colors.text,
                 )
                 Spacer(Modifier.weight(1f))
+                if (recordingActive) {
+                    RecordingChip(
+                        elapsedMs = recordingElapsed,
+                        onClick = onReturnToRecording,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 GlassIconButton(
                     icon = Icons.Rounded.SwapVert,
                     contentDescription = stringResource(R.string.history_sort),

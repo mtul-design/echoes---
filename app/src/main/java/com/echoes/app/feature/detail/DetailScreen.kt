@@ -6,6 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -35,6 +42,7 @@ import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,11 +62,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
@@ -69,6 +83,8 @@ import com.echoes.app.R
 import com.echoes.app.core.ai.AiAction
 import com.echoes.app.core.ai.AiClient
 import com.echoes.app.core.ai.AiSettingsRepository
+import com.echoes.app.core.audio.RecordingController
+import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.InsightContent
@@ -76,13 +92,18 @@ import com.echoes.app.core.model.InsightKind
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.Settings
+import com.echoes.app.core.transcription.SessionRetranscriber
+import com.echoes.app.ui.components.AuraSurface
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.RecordingChip
 import com.echoes.app.ui.components.StatusBadge
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralWords
+import com.echoes.app.ui.theme.AuraKind
+import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.wordCount
 import kotlinx.coroutines.delay
 import java.io.File
@@ -95,17 +116,30 @@ fun DetailScreen(
     settingsRepository: SettingsRepository,
     aiClient: AiClient,
     aiSettingsRepository: AiSettingsRepository,
+    retranscriber: SessionRetranscriber,
+    recordingController: RecordingController,
     sessionId: String,
     onBack: () -> Unit,
     onContinue: () -> Unit,
+    onReturnToRecording: () -> Unit,
 ) {
     val viewModel: DetailViewModel = viewModel(
-        factory = DetailViewModel.factory(sessionRepository, sessionId),
+        factory = DetailViewModel.factory(sessionRepository, sessionId, retranscriber),
     )
     val session by viewModel.session.collectAsStateWithLifecycle()
     val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = Settings())
+    val retranscribing by viewModel.retranscribing.collectAsStateWithLifecycle()
+    val retranscribeProgress by viewModel.retranscribeProgress.collectAsStateWithLifecycle()
+    val recordingState by recordingController.state.collectAsStateWithLifecycle()
+    val recordingPreparing by recordingController.preparing.collectAsStateWithLifecycle()
+    val recordingElapsed by recordingController.elapsedMs.collectAsStateWithLifecycle()
+    val colors = LocalEchoesColors.current
     val context = LocalContext.current
     val copied = stringResource(R.string.copied)
+    val retranscribeDone = stringResource(R.string.retranscribe_done)
+    val recordingActive = recordingPreparing ||
+        recordingState is RecordingState.Recording ||
+        recordingState is RecordingState.Paused
 
     var renameOpen by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
@@ -141,6 +175,13 @@ fun DetailScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Spacer(Modifier.weight(1f))
+                if (recordingActive) {
+                    RecordingChip(
+                        elapsedMs = recordingElapsed,
+                        onClick = onReturnToRecording,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 GlassIconButton(
                     icon = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(R.string.delete),
@@ -282,18 +323,82 @@ fun DetailScreen(
                     }
 
                     if (audioExists) {
-                        TextButton(
-                            onClick = { deleteAudioOpen = true },
-                            modifier = Modifier.padding(top = 2.dp),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.delete_audio))
+                            if (takes.size <= 1) {
+                                val busy = retranscribing
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.glass2)
+                                        .border(1.dp, colors.line, CircleShape)
+                                        .clickable(enabled = !busy) {
+                                            viewModel.retranscribe(
+                                                onDone = {
+                                                    Toast.makeText(context, retranscribeDone, Toast.LENGTH_SHORT).show()
+                                                },
+                                                onError = { message ->
+                                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                                                },
+                                            )
+                                        }
+                                        .padding(horizontal = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    if (busy) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = colors.accent,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = null,
+                                            tint = colors.accent,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(7.dp))
+                                    Text(
+                                        text = if (busy) {
+                                            retranscribeProgress ?: stringResource(R.string.retranscribing)
+                                        } else {
+                                            stringResource(R.string.retranscribe)
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.text,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.danger.copy(alpha = 0.07f))
+                                    .border(1.dp, colors.danger.copy(alpha = 0.28f), CircleShape)
+                                    .clickable(enabled = !retranscribing) { deleteAudioOpen = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(R.string.delete_audio),
+                                    tint = colors.danger,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
                         }
                     }
 
@@ -396,51 +501,143 @@ fun DetailScreen(
                     }
 
                     current.insights.forEach { insight ->
-                        when (val content = insight.content) {
-                            is InsightContent.Summary -> {
-                                Text(
-                                    text = stringResource(R.string.ai_summary).uppercase(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 18.dp),
-                                )
-                                Text(
-                                    text = content.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
-                            }
-
-                            is InsightContent.Highlights -> {
-                                Text(
-                                    text = stringResource(R.string.ai_highlights).uppercase(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 18.dp),
-                                )
-                                content.points.cleanInsightPoints().forEach { point ->
+                        val content = insight.content
+                        val kind = when (content) {
+                            is InsightContent.Summary -> AuraKind.VIOLET
+                            is InsightContent.Highlights -> AuraKind.ROSE
+                        }
+                        val title = when (content) {
+                            is InsightContent.Summary -> stringResource(R.string.ai_summary)
+                            is InsightContent.Highlights -> stringResource(R.string.ai_highlights)
+                        }
+                        val plain = insightText(content)
+                        AuraSurface(
+                            kind = kind,
+                            shape = RoundedCornerShape(24.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 15.dp),
+                            forceDark = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp),
+                        ) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
-                                        text = "• $point",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                        modifier = Modifier.padding(top = 4.dp),
+                                        text = title.uppercase(),
+                                        color = Color(0xB3FFFFFF),
+                                        fontSize = 10.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        letterSpacing = 1.6.sp,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                }
-                                if (content.tasks.isNotEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.insight_tasks),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(top = 10.dp),
-                                    )
-                                    content.tasks.forEach { task ->
-                                        Text(
-                                            text = "• $task",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            modifier = Modifier.padding(top = 4.dp),
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                copyText(context, plain)
+                                                Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ContentCopy,
+                                            contentDescription = stringResource(R.string.copy),
+                                            tint = Color(0xCCFFFFFF),
+                                            modifier = Modifier.size(14.dp),
                                         )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                shareText(context, "${current.title} — $title", plain)
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = stringResource(R.string.share),
+                                            tint = Color(0xCCFFFFFF),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                                when (content) {
+                                    is InsightContent.Summary -> {
+                                        Text(
+                                            text = content.text,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            lineHeight = 21.sp,
+                                            modifier = Modifier.padding(top = 10.dp),
+                                        )
+                                    }
+
+                                    is InsightContent.Highlights -> {
+                                        Column(Modifier.padding(top = 8.dp)) {
+                                            content.points.cleanInsightPoints().forEach { point ->
+                                                Row(
+                                                    modifier = Modifier.padding(top = 6.dp),
+                                                    verticalAlignment = Alignment.Top,
+                                                ) {
+                                                    Box(
+                                                        Modifier
+                                                            .padding(top = 8.dp)
+                                                            .size(5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(colors.yellow),
+                                                    )
+                                                    Spacer(Modifier.width(9.dp))
+                                                    Text(
+                                                        text = point,
+                                                        color = Color.White,
+                                                        fontSize = 14.sp,
+                                                        lineHeight = 20.sp,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                            }
+                                            if (content.tasks.isNotEmpty()) {
+                                                HorizontalDivider(
+                                                    color = Color(0x29FFFFFF),
+                                                    modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.insight_tasks).uppercase(),
+                                                    color = colors.yellow,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                                    letterSpacing = 1.6.sp,
+                                                )
+                                                content.tasks.forEach { task ->
+                                                    Row(
+                                                        modifier = Modifier.padding(top = 7.dp),
+                                                        verticalAlignment = Alignment.Top,
+                                                    ) {
+                                                        Box(
+                                                            Modifier
+                                                                .padding(top = 4.dp)
+                                                                .size(7.dp)
+                                                                .border(1.4.dp, colors.yellow, RoundedCornerShape(2.dp)),
+                                                        )
+                                                        Spacer(Modifier.width(9.dp))
+                                                        Text(
+                                                            text = task,
+                                                            color = Color.White,
+                                                            fontSize = 14.sp,
+                                                            lineHeight = 20.sp,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -718,35 +915,82 @@ private fun AudioPlayer(
     }
 
     val maxDuration = max(1L, durationMs)
+    val colors = LocalEchoesColors.current
     GlassSurface(
-        shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = {
-                    if (player.isPlaying) player.pause() else player.play()
-                },
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(colors.btnTop, colors.btnBottom)))
+                    .clickable {
+                        if (player.isPlaying) player.pause() else player.play()
+                    },
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
+                    tint = colors.btnInk,
+                    modifier = Modifier.size(20.dp),
                 )
             }
-            Slider(
-                value = positionMs.toFloat().coerceIn(0f, maxDuration.toFloat()),
-                onValueChange = { player.seekTo(it.toLong()) },
-                valueRange = 0f..maxDuration.toFloat(),
-                modifier = Modifier.weight(1f),
-            )
+            Spacer(Modifier.width(12.dp))
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(28.dp)
+                    .pointerInput(maxDuration) {
+                        detectTapGestures { offset ->
+                            val pad = 6.dp.toPx()
+                            val usable = (size.width - pad * 2).coerceAtLeast(1f)
+                            val fraction = ((offset.x - pad) / usable).coerceIn(0f, 1f)
+                            player.seekTo((fraction * maxDuration).toLong())
+                        }
+                    }
+                    .pointerInput(maxDuration) {
+                        detectHorizontalDragGestures { change, _ ->
+                            change.consume()
+                            val pad = 6.dp.toPx()
+                            val usable = (size.width - pad * 2).coerceAtLeast(1f)
+                            val fraction = ((change.position.x - pad) / usable).coerceIn(0f, 1f)
+                            player.seekTo((fraction * maxDuration).toLong())
+                        }
+                    },
+            ) {
+                val pad = 6.dp.toPx()
+                val cy = size.height / 2f
+                drawLine(
+                    color = colors.line,
+                    start = Offset(pad, cy),
+                    end = Offset(size.width - pad, cy),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                val fraction = (positionMs.toFloat() / maxDuration.toFloat()).coerceIn(0f, 1f)
+                val x = pad + (size.width - pad * 2) * fraction
+                drawLine(
+                    color = colors.yellowInk,
+                    start = Offset(pad, cy),
+                    end = Offset(x, cy),
+                    strokeWidth = 4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 6.dp.toPx(),
+                    center = Offset(x, cy),
+                )
+            }
             Text(
                 text = "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp),
+                color = colors.muted,
+                modifier = Modifier.padding(start = 10.dp),
                 maxLines = 1,
             )
         }

@@ -74,8 +74,10 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
         composable(Routes.HISTORY) {
             HistoryScreen(
                 sessionRepository = container.sessionRepository,
+                recordingController = container.recordingController,
                 onBack = { navController.popBackStack() },
                 onOpenSession = { navController.navigate(Routes.detail(it)) },
+                onReturnToRecording = { navController.navigate(Routes.record()) },
             )
         }
 
@@ -111,6 +113,8 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 settingsRepository = container.settingsRepository,
                 aiClient = container.aiClient,
                 aiSettingsRepository = container.aiSettingsRepository,
+                retranscriber = container.sessionRetranscriber,
+                recordingController = container.recordingController,
                 sessionId = entry.arguments?.getString("sessionId").orEmpty(),
                 onBack = { navController.popBackStack() },
                 onContinue = {
@@ -118,6 +122,7 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                         Routes.record(entry.arguments?.getString("sessionId")),
                     )
                 },
+                onReturnToRecording = { navController.navigate(Routes.record()) },
             )
         }
     }

@@ -61,6 +61,7 @@ fun SessionRow.toSummary(): SessionSummary = SessionSummary(
     snippet = session.text,
     hasAudio = session.audioPath != null,
     hasInsights = hasInsights,
+    deletedAt = session.deletedAt,
 )
 
 fun Session.toEntity(): SessionEntity = SessionEntity(

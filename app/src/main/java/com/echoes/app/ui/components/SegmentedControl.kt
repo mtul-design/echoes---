@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,14 +29,15 @@ fun <T> SegmentedControl(
     selected: T,
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
+    onAura: Boolean = false,
 ) {
     val shape = CircleShape
     val colors = LocalEchoesColors.current
     Row(
         modifier = modifier
             .clip(shape)
-            .background(if (colors.dark) colors.glass2 else colors.line2)
-            .border(1.dp, colors.line, shape)
+            .background(if (onAura) Color(0x1FFFFFFF) else if (colors.dark) colors.glass2 else colors.line2)
+            .border(1.dp, if (onAura) Color(0x29FFFFFF) else colors.line, shape)
             .padding(4.dp)
             .selectableGroup(),
     ) {
@@ -49,7 +51,13 @@ fun <T> SegmentedControl(
                     .then(
                         if (selectedOption) {
                             Modifier.background(
-                                Brush.verticalGradient(listOf(colors.selTop, colors.selBottom)),
+                                Brush.verticalGradient(
+                                    if (onAura) {
+                                        listOf(Color(0xFFFFFEF8), Color(0xFFEEE8D9))
+                                    } else {
+                                        listOf(colors.selTop, colors.selBottom)
+                                    },
+                                ),
                             )
                         } else {
                             Modifier
@@ -68,7 +76,12 @@ fun <T> SegmentedControl(
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.sp,
                     ),
-                    color = if (selectedOption) colors.selInk else colors.muted,
+                    color = when {
+                        selectedOption && onAura -> Color(0xFF141310)
+                        selectedOption -> colors.selInk
+                        onAura -> Color(0xB8FFFFFF)
+                        else -> colors.muted
+                    },
                 )
             }
         }

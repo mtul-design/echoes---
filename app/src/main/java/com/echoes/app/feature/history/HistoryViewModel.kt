@@ -10,9 +10,9 @@ import com.echoes.app.core.model.SortOrder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -25,6 +25,7 @@ data class HistoryUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistoryViewModel(
     private val repository: SessionRepository,
+    activeSessionId: StateFlow<String?>,
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val sort = MutableStateFlow(SortOrder.NEWEST)
@@ -32,8 +33,15 @@ class HistoryViewModel(
     val state = combine(query, sort) { currentQuery, currentSort ->
         currentQuery to currentSort
     }.flatMapLatest { (currentQuery, currentSort) ->
-        repository.observeSessions(currentQuery, currentSort).map { items ->
-            HistoryUiState(items = items, query = currentQuery, sort = currentSort)
+        combine(
+            repository.observeSessions(currentQuery, currentSort),
+            activeSessionId,
+        ) { items, activeId ->
+            HistoryUiState(
+                items = items.filter { it.id != activeId },
+                query = currentQuery,
+                sort = currentSort,
+            )
         }
     }.stateIn(
         scope = viewModelScope,
@@ -59,8 +67,11 @@ class HistoryViewModel(
     }
 
     companion object {
-        fun factory(repository: SessionRepository) = viewModelFactory {
-            initializer { HistoryViewModel(repository) }
+        fun factory(
+            repository: SessionRepository,
+            activeSessionId: StateFlow<String?>,
+        ) = viewModelFactory {
+            initializer { HistoryViewModel(repository, activeSessionId) }
         }
     }
 }

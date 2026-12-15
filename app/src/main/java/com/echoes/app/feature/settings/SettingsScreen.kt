@@ -33,7 +33,10 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,6 +87,7 @@ import com.echoes.app.core.ai.AiSettingsRepository
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.Palette
+import com.echoes.app.core.model.SortOrder
 import com.echoes.app.core.model.ThemeMode
 import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.model.VizStyle
@@ -93,15 +98,29 @@ import com.echoes.app.core.update.UpdateChecker
 import com.echoes.app.core.update.UpdateInstallState
 import com.echoes.app.core.update.UpdateInstaller
 import com.echoes.app.core.update.UpdateState
+import com.echoes.app.ui.components.AuraSettingsCard
 import com.echoes.app.ui.components.EchoPrimaryButton
+import com.echoes.app.ui.components.EchoSwitch
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SegmentedControl
+import com.echoes.app.ui.components.SettingsBadge
+import com.echoes.app.ui.components.SettingsCard
+import com.echoes.app.ui.components.SettingsCardHeader
+import com.echoes.app.ui.components.SettingsFooter
+import com.echoes.app.ui.components.SettingsMeta
+import com.echoes.app.ui.components.SettingsPillRow
+import com.echoes.app.ui.components.SettingsProgress
+import com.echoes.app.ui.components.SettingsStatus
 import com.echoes.app.ui.components.SwitchRow
 import com.echoes.app.ui.components.Waveform
+import com.echoes.app.ui.pluralRecords
 import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.theme.toUiPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 private enum class SettingsTab {
@@ -139,9 +158,19 @@ fun SettingsScreen(
     val speechSettings by viewModel.speech.collectAsStateWithLifecycle()
     val updateState by updateChecker.state.collectAsStateWithLifecycle()
     val installState by updateInstaller.state.collectAsStateWithLifecycle()
+    val colors = LocalEchoesColors.current
+    val modelStates by modelManager.states.collectAsStateWithLifecycle()
+    val activeSessions by sessionRepository.observeSessions("", SortOrder.NEWEST)
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val trashSessions by sessionRepository.observeTrash()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val context = LocalContext.current
+    var storageBytes by remember { mutableStateOf(0L) }
+    LaunchedEffect(activeSessions.size, trashSessions.size) {
+        storageBytes = withContext(Dispatchers.IO) { dirSize(context.dataDir) }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     var clearConfirm by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(SettingsTab.LOOK) }
     val swipeThreshold = with(LocalDensity.current) { 56.dp.toPx() }
@@ -242,262 +271,517 @@ fun SettingsScreen(
                 ) {
                 if (current == SettingsTab.LOOK) {
                     item {
-                        SectionHeader(
-                            title = stringResource(R.string.appearance),
-                            badge = stringResource(R.string.theme_aura_badge),
-                        )
-                        SegmentedControl(
-                            options = listOf(
-                                ThemeMode.LIGHT to stringResource(R.string.theme_light),
-                                ThemeMode.DARK to stringResource(R.string.theme_dark),
-                                ThemeMode.SYSTEM to stringResource(R.string.theme_system),
-                            ),
-                            selected = settings.theme,
-                            onSelected = viewModel::setTheme,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        PaletteGrid(
-                            selected = settings.palette,
-                            onSelected = viewModel::setPalette,
-                        )
+                        SettingsCard {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_theme_title),
+                                subtitle = stringResource(R.string.settings_theme_sub),
+                                trailing = { SettingsBadge(stringResource(R.string.theme_aura_badge)) },
+                            )
+                            SegmentedControl(
+                                options = listOf(
+                                    ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                                    ThemeMode.DARK to stringResource(R.string.theme_dark),
+                                    ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                                ),
+                                selected = settings.theme,
+                                onSelected = viewModel::setTheme,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
-                }
-
-                if (current == SettingsTab.RECORD) {
-                item {
-                    SectionTitle(stringResource(R.string.recording_section))
-                    Text(
-                        text = stringResource(R.string.language_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = stringResource(R.string.language_sub),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SegmentedControl(
-                        options = listOf(
-                            "auto" to autoLabel,
-                            "ru" to russianLabel,
-                            "en" to "English",
-                        ),
-                        selected = settings.language,
-                        onSelected = viewModel::setLanguage,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    SwitchRow(
-                        title = stringResource(R.string.live_text),
-                        subtitle = stringResource(R.string.live_text_sub),
-                        checked = settings.liveText,
-                        onCheckedChange = viewModel::setLiveText,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                    SwitchRow(
-                        title = stringResource(R.string.save_audio),
-                        subtitle = stringResource(R.string.save_audio_sub),
-                        checked = settings.saveAudio,
-                        onCheckedChange = viewModel::setSaveAudio,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                    SwitchRow(
-                        title = stringResource(R.string.auto_title),
-                        subtitle = stringResource(R.string.auto_title_sub),
-                        checked = settings.autoTitle,
-                        onCheckedChange = viewModel::setAutoTitle,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.mic_sensitivity),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = formatGain(settings.micGain),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.mic_sensitivity_sub),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Slider(
-                        value = settings.micGain,
-                        onValueChange = viewModel::setMicGain,
-                        valueRange = 0.5f..1.5f,
-                        steps = 9,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                }
-
-                if (current == SettingsTab.LOOK) {
-                item {
-                    SectionTitle(stringResource(R.string.animation_section))
-                    SegmentedControl(
-                        options = listOf(
-                            VizStyle.WAVES to stringResource(R.string.viz_waves),
-                            VizStyle.SPECTRUM to stringResource(R.string.viz_spectrum),
-                        ),
-                        selected = settings.viz,
-                        onSelected = viewModel::setViz,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Waveform(
-                        level = 0.55f,
-                        active = true,
-                        viz = settings.viz,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(110.dp)
-                            .padding(top = 8.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.viz_caption),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 9.dp),
-                    )
-                }
-                }
-
-                if (current == SettingsTab.AI) {
                     item {
-                        AiSettingsSection(viewModel = viewModel, aiSettings = aiSettings, speech = false)
+                        SettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_palette_title),
+                                subtitle = stringResource(R.string.settings_palette_sub),
+                                trailing = {
+                                    SettingsMeta(
+                                        settings.palette.name.lowercase()
+                                            .replaceFirstChar { it.uppercase() },
+                                    )
+                                },
+                            )
+                            PaletteGrid(
+                                selected = settings.palette,
+                                onSelected = viewModel::setPalette,
+                            )
+                        }
                     }
-                }
-                if (current == SettingsTab.RECORD) {
-                item {
-                    SectionTitle(stringResource(R.string.transcription_model_title))
-                    SegmentedControl(
-                        options = listOf(
-                            TranscriptionMode.BUILT_IN to stringResource(R.string.transcription_builtin),
-                            TranscriptionMode.API to stringResource(R.string.transcription_api),
-                        ),
-                        selected = settings.transcriptionMode,
-                        onSelected = viewModel::setTranscriptionMode,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = stringResource(R.string.transcription_mode_caption),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 9.dp),
-                    )
-                    if (settings.transcriptionMode == TranscriptionMode.BUILT_IN) {
-                        BuiltInModelSection(
-                            modelManager = modelManager,
-                            selectedId = settings.sttModelId,
-                            onSelect = viewModel::setSttModel,
-                        )
-                    }
-                }
-                if (settings.transcriptionMode == TranscriptionMode.API) {
                     item {
-                        AiSettingsSection(
-                            viewModel = viewModel,
-                            aiSettings = speechSettings,
-                            speech = true,
-                            textSettings = aiSettings,
-                            showHeader = false,
-                        )
-                    }
-                }
-                }
-
-                if (current == SettingsTab.DATA) {
-                item {
-                    SectionTitle(stringResource(R.string.data_section))
-                    DataRow(
-                        icon = Icons.Rounded.DeleteOutline,
-                        title = stringResource(R.string.trash),
-                        onClick = onOpenTrash,
-                    )
-                    DataRow(
-                        icon = Icons.Rounded.DeleteSweep,
-                        title = stringResource(R.string.clear_history),
-                        onClick = { clearConfirm = true },
-                    )
-                }
-                }
-
-                if (current == SettingsTab.AI) {
-                item {
-                    SectionTitle(stringResource(R.string.prompts_section))
-                    PromptEditorRow(
-                        title = stringResource(R.string.prompt_summary),
-                        value = settings.summaryPrompt,
-                        defaultValue = AiPrompts.SUMMARY,
-                        onSave = viewModel::setSummaryPrompt,
-                    )
-                    PromptEditorRow(
-                        title = stringResource(R.string.prompt_highlights),
-                        value = settings.highlightsPrompt,
-                        defaultValue = AiPrompts.HIGHLIGHTS,
-                        onSave = viewModel::setHighlightsPrompt,
-                    )
-                    PromptEditorRow(
-                        title = stringResource(R.string.prompt_normalize),
-                        value = settings.normalizePrompt,
-                        defaultValue = AiPrompts.NORMALIZE,
-                        onSave = viewModel::setNormalizePrompt,
-                    )
-                    Text(
-                        text = stringResource(R.string.prompt_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-                }
-
-                if (current == SettingsTab.DATA) {
-                item {
-                    SectionTitle(stringResource(R.string.update_section))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        TextButton(onClick = updateChecker::check) {
+                        AuraSettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_preview_title),
+                                subtitle = stringResource(R.string.settings_preview_sub),
+                                onAura = true,
+                                trailing = {
+                                    SettingsStatus(
+                                        text = stringResource(R.string.settings_preview_live),
+                                        active = true,
+                                        onAura = true,
+                                    )
+                                },
+                            )
+                            SegmentedControl(
+                                options = listOf(
+                                    VizStyle.WAVES to stringResource(R.string.viz_waves),
+                                    VizStyle.SPECTRUM to stringResource(R.string.viz_spectrum),
+                                ),
+                                selected = settings.viz,
+                                onSelected = viewModel::setViz,
+                                modifier = Modifier.fillMaxWidth(),
+                                onAura = true,
+                            )
+                            Waveform(
+                                level = 0.55f,
+                                active = true,
+                                viz = settings.viz,
+                                waveColors = listOf(Color.White, colors.recB, colors.recC),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(96.dp)
+                                    .padding(top = 10.dp),
+                            )
                             Text(
-                                stringResource(
+                                text = stringResource(R.string.viz_caption),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0x99FFFFFF),
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                    }
+                    item {
+                        SettingsFooter(stringResource(R.string.settings_theme_footer))
+                    }
+                }
+
+                if (current == SettingsTab.RECORD) {
+                    item {
+                        val builtIn = settings.transcriptionMode == TranscriptionMode.BUILT_IN
+                        SettingsCard {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_mode_title),
+                                subtitle = stringResource(R.string.settings_mode_sub),
+                                trailing = {
+                                    SettingsBadge(
+                                        if (builtIn) "офлайн" else "API",
+                                    )
+                                },
+                            )
+                            SegmentedControl(
+                                options = listOf(
+                                    TranscriptionMode.BUILT_IN to stringResource(R.string.transcription_builtin),
+                                    TranscriptionMode.API to stringResource(R.string.transcription_api),
+                                ),
+                                selected = settings.transcriptionMode,
+                                onSelected = viewModel::setTranscriptionMode,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (builtIn) {
+                                        R.string.settings_mode_builtin_note
+                                    } else {
+                                        R.string.settings_mode_api_note
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                                modifier = Modifier.padding(top = 9.dp),
+                            )
+                        }
+                    }
+                    item {
+                        val apiMode = settings.transcriptionMode == TranscriptionMode.API
+                        val localModel = LocalModels.byId(settings.sttModelId)
+                        val localState = modelStates[localModel.id]
+                        val localReady = localState?.ready == true
+                        val speechConn = speechSettings.selected
+                        val speechReady = speechConn != null && speechConn.apiKey.isNotBlank()
+                        val progress = when {
+                            apiMode -> if (speechReady) 1f else 0f
+                            localReady -> 1f
+                            else -> localState?.progress ?: 0f
+                        }
+                        AuraSettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_model_title),
+                                subtitle = stringResource(R.string.settings_model_sub),
+                                onAura = true,
+                                trailing = {
+                                    SettingsStatus(
+                                        text = stringResource(
+                                            when {
+                                                apiMode && speechReady -> R.string.settings_model_api_ready
+                                                apiMode -> R.string.settings_model_api_not
+                                                localReady -> R.string.settings_model_ready
+                                                else -> R.string.settings_model_not_ready
+                                            },
+                                        ),
+                                        active = if (apiMode) speechReady else localReady,
+                                        onAura = true,
+                                    )
+                                },
+                            )
+                            Text(
+                                text = if (apiMode) {
+                                    speechConn?.name ?: "API"
+                                } else {
+                                    localModel.name
+                                },
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (apiMode) {
+                                        speechConn?.model ?: stringResource(R.string.settings_model_api_hint)
+                                    } else {
+                                        "${localModel.approxMb} МБ · " + if (localModel.livePreview) {
+                                            "живой текст"
+                                        } else {
+                                            "без живого текста"
+                                        }
+                                    },
+                                    color = Color(0xADFFFFFF),
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SettingsMeta(
+                                    text = if (apiMode) {
+                                        "API"
+                                    } else {
+                                        "${(progress * 100).roundToInt()}%"
+                                    },
+                                    onAura = true,
+                                )
+                            }
+                            SettingsProgress(
+                                progress = progress,
+                                modifier = Modifier.padding(top = 9.dp, bottom = 2.dp),
+                            )
+                        }
+                    }
+                    item {
+                        SettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_mic_title),
+                                subtitle = stringResource(R.string.settings_mic_sub),
+                                trailing = {
+                                    SettingsMeta(stringResource(R.string.settings_mic_meta))
+                                },
+                            )
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                modifier = Modifier.padding(top = 2.dp),
+                            ) {
+                                Text(
+                                    text = "×",
+                                    color = colors.muted,
+                                    fontSize = 14.sp,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = formatGainMult(settings.micGain),
+                                    color = colors.text,
+                                    fontSize = 22.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    letterSpacing = (-0.5).sp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                SettingsMeta(stringResource(R.string.settings_mic_live))
+                            }
+                            Slider(
+                                value = settings.micGain,
+                                onValueChange = viewModel::setMicGain,
+                                valueRange = 0.5f..1.5f,
+                                steps = 9,
+                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                    thumbColor = colors.accent,
+                                    activeTrackColor = colors.accent,
+                                    inactiveTrackColor = colors.line,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                    item {
+                        val languageText = languageLabel(settings.language, autoLabel, russianLabel)
+                        Column(
+                            modifier = Modifier.padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SettingsPillRow(
+                                title = stringResource(R.string.live_text),
+                                trailing = {
+                                    EchoSwitch(
+                                        checked = settings.liveText,
+                                        onCheckedChange = viewModel::setLiveText,
+                                    )
+                                },
+                            )
+                            SettingsPillRow(
+                                title = stringResource(R.string.save_audio),
+                                trailing = {
+                                    EchoSwitch(
+                                        checked = settings.saveAudio,
+                                        onCheckedChange = viewModel::setSaveAudio,
+                                    )
+                                },
+                            )
+                            SettingsPillRow(
+                                title = stringResource(R.string.auto_title),
+                                trailing = {
+                                    EchoSwitch(
+                                        checked = settings.autoTitle,
+                                        onCheckedChange = viewModel::setAutoTitle,
+                                    )
+                                },
+                            )
+                            SettingsPillRow(
+                                icon = Icons.Rounded.Language,
+                                title = stringResource(R.string.settings_language_row),
+                                trailing = {
+                                    SettingsMeta(languageText)
+                                },
+                                onClick = {
+                                    viewModel.setLanguage(
+                                        when (settings.language) {
+                                            "auto" -> "ru"
+                                            "ru" -> "en"
+                                            else -> "auto"
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    item {
+                        SettingsFooter(stringResource(R.string.settings_record_footer))
+                    }
+                }
+
+                if (current == SettingsTab.AI) {
+                    item {
+                        SettingsCard {
+                            AiSettingsSection(
+                                viewModel = viewModel,
+                                aiSettings = aiSettings,
+                                speech = false,
+                            )
+                        }
+                    }
+                    if (settings.transcriptionMode == TranscriptionMode.API) {
+                        item {
+                            SettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                                AiSettingsSection(
+                                    viewModel = viewModel,
+                                    aiSettings = speechSettings,
+                                    speech = true,
+                                    textSettings = aiSettings,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        SettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.prompts_section),
+                                subtitle = stringResource(R.string.settings_prompts_sub),
+                                trailing = { SettingsMeta("3") },
+                            )
+                            PromptEditorRow(
+                                title = stringResource(R.string.prompt_summary),
+                                value = settings.summaryPrompt,
+                                defaultValue = AiPrompts.SUMMARY,
+                                onSave = viewModel::setSummaryPrompt,
+                            )
+                            PromptEditorRow(
+                                title = stringResource(R.string.prompt_highlights),
+                                value = settings.highlightsPrompt,
+                                defaultValue = AiPrompts.HIGHLIGHTS,
+                                onSave = viewModel::setHighlightsPrompt,
+                            )
+                            PromptEditorRow(
+                                title = stringResource(R.string.prompt_normalize),
+                                value = settings.normalizePrompt,
+                                defaultValue = AiPrompts.NORMALIZE,
+                                onSave = viewModel::setNormalizePrompt,
+                            )
+                            Text(
+                                text = stringResource(R.string.prompt_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.muted,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
+                    item {
+                        SettingsFooter(stringResource(R.string.settings_ai_footer))
+                    }
+                }
+
+                if (current == SettingsTab.DATA) {
+                    item {
+                        val kb = storageBytes / 1024.0
+                        val mb = kb / 1024.0
+                        val gb = mb / 1024.0
+                        val (number, unit) = when {
+                            gb >= 1.0 -> "%.1f".format(gb) to "ГБ"
+                            mb >= 1.0 -> "%.0f".format(mb) to "МБ"
+                            else -> maxOf(1, kb.roundToInt()).toString() to "КБ"
+                        }
+                        val readyModels = LocalModels.all.count { modelStates[it.id]?.ready == true }
+                        AuraSettingsCard {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_storage_title),
+                                subtitle = stringResource(R.string.settings_storage_sub),
+                                onAura = true,
+                                trailing = {
+                                    SettingsMeta(
+                                        text = stringResource(
+                                            R.string.settings_storage_models,
+                                            readyModels,
+                                            LocalModels.all.size,
+                                        ),
+                                        onAura = true,
+                                    )
+                                },
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Text(
+                                    text = number,
+                                    color = Color.White,
+                                    fontSize = 24.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    letterSpacing = (-0.7).sp,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = unit,
+                                    color = Color(0x9EFFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                    modifier = Modifier.padding(bottom = 3.dp),
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    text = stringResource(R.string.settings_storage_on_device),
+                                    color = Color(0x9EFFFFFF),
+                                    fontSize = 10.5.sp,
+                                    modifier = Modifier.padding(bottom = 3.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_storage_records, activeSessions.size),
+                                    color = Color(0xADFFFFFF),
+                                    fontSize = 10.5.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_storage_trash, trashSessions.size),
+                                    color = Color(0xADFFFFFF),
+                                    fontSize = 10.5.sp,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        SettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            val readyModels = LocalModels.all.count { modelStates[it.id]?.ready == true }
+                            SettingsCardHeader(
+                                title = stringResource(R.string.settings_models_title),
+                                subtitle = stringResource(R.string.settings_models_sub),
+                                trailing = {
+                                    SettingsMeta(
+                                        stringResource(
+                                            R.string.settings_models_count,
+                                            readyModels,
+                                            LocalModels.all.size,
+                                        ),
+                                    )
+                                },
+                            )
+                            BuiltInModelSection(
+                                modelManager = modelManager,
+                                selectedId = settings.sttModelId,
+                                onSelect = viewModel::setSttModel,
+                            )
+                        }
+                    }
+                    item {
+                        Column(
+                            modifier = Modifier.padding(top = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SettingsPillRow(
+                                icon = Icons.Rounded.DeleteOutline,
+                                title = stringResource(R.string.trash),
+                                onClick = onOpenTrash,
+                                trailing = {
+                                    if (trashSessions.isNotEmpty()) {
+                                        SettingsMeta(
+                                            "${trashSessions.size} ${pluralRecords(trashSessions.size)}",
+                                        )
+                                    }
+                                },
+                            )
+                            SettingsPillRow(
+                                icon = Icons.Rounded.DeleteSweep,
+                                title = stringResource(R.string.clear_history),
+                                onClick = { clearConfirm = true },
+                                danger = true,
+                            )
+                        }
+                    }
+                    item {
+                        SettingsCard(modifier = Modifier.padding(top = 10.dp)) {
+                            SettingsCardHeader(
+                                title = stringResource(R.string.update_section),
+                                subtitle = stringResource(
+                                    R.string.settings_updates_version,
+                                    BuildConfig.VERSION_NAME,
+                                ),
+                            )
+                            SettingsPillRow(
+                                icon = Icons.Rounded.SystemUpdate,
+                                title = stringResource(
                                     if (updateState == UpdateState.Checking) {
                                         R.string.update_checking
                                     } else {
                                         R.string.update_check
                                     },
                                 ),
+                                onClick = updateChecker::check,
+                                showChevron = false,
+                                trailing = { SettingsMeta(BuildConfig.VERSION_NAME) },
                             )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        when (val current = updateState) {
-                            is UpdateState.Available -> {
-                                val downloading = (installState as? UpdateInstallState.Downloading)
-                                    ?.takeIf { it.version == current.info.version }
-                                val failed = (installState as? UpdateInstallState.Failed)
-                                    ?.takeIf { it.version == current.info.version }
-                                TextButton(
-                                    onClick = {
-                                        if (downloading == null) {
-                                            updateInstaller.install(current.info)
-                                        }
-                                    },
-                                    enabled = downloading == null,
-                                ) {
-                                    Text(
-                                        when {
+                            when (val current = updateState) {
+                                is UpdateState.Available -> {
+                                    val downloading = (installState as? UpdateInstallState.Downloading)
+                                        ?.takeIf { it.version == current.info.version }
+                                    val failed = (installState as? UpdateInstallState.Failed)
+                                        ?.takeIf { it.version == current.info.version }
+                                    EchoPrimaryButton(
+                                        text = when {
                                             downloading != null -> stringResource(
                                                 R.string.update_downloading,
                                                 downloading.percent,
@@ -508,43 +792,50 @@ fun SettingsScreen(
                                                 current.info.version,
                                             )
                                         },
-                                        color = if (downloading != null) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
+                                        onClick = {
+                                            if (downloading == null) {
+                                                updateInstaller.install(current.info)
+                                            }
                                         },
+                                        enabled = downloading == null,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 10.dp),
                                     )
                                 }
+
+                                UpdateState.UpToDate -> Text(
+                                    text = stringResource(R.string.update_latest),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.muted,
+                                    modifier = Modifier.padding(top = 9.dp),
+                                )
+
+                                is UpdateState.Error -> Text(
+                                    text = stringResource(R.string.update_error),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 9.dp),
+                                )
+
+                                else -> Unit
                             }
-
-                            UpdateState.UpToDate -> Text(
-                                text = stringResource(R.string.update_latest),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-
-                            is UpdateState.Error -> Text(
-                                text = stringResource(R.string.update_error),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-
-                            else -> Unit
                         }
                     }
-                }
-
-                item {
-                    Text(
-                        text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 24.dp),
-                    )
-                }
+                    item {
+                        SettingsFooter(stringResource(R.string.settings_data_footer))
+                    }
+                    item {
+                        Text(
+                            text = stringResource(R.string.version, BuildConfig.VERSION_NAME),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.dim,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp),
+                        )
+                    }
                 }
                 }
             }
@@ -594,6 +885,19 @@ private fun formatGain(gain: Float): String = when {
     else -> "0%"
 }
 
+private fun formatGainMult(gain: Float): String = "%.1f".format(gain)
+
+private fun languageLabel(language: String, auto: String, russian: String): String = when (language) {
+    "ru" -> russian
+    "en" -> "English"
+    else -> auto
+}
+
+private fun dirSize(file: File): Long {
+    if (!file.exists()) return 0L
+    return file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+}
+
 @Composable
 private fun PromptEditorRow(
     title: String,
@@ -602,6 +906,7 @@ private fun PromptEditorRow(
     onSave: (String) -> Unit,
 ) {
     val effective = value.ifBlank { defaultValue }
+    val colors = LocalEchoesColors.current
     var open by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf(effective) }
 
@@ -612,30 +917,32 @@ private fun PromptEditorRow(
                 text = effective
                 open = true
             }
-            .padding(vertical = 10.dp),
+            .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
+                color = colors.text,
+                fontSize = 13.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
             )
             Text(
                 text = effective.lineSequence().first(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.muted,
+                fontSize = 10.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
         Text(
             text = stringResource(R.string.prompt_edit),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.accent,
         )
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+    HorizontalDivider(color = colors.line2)
 
     if (open) {
         AlertDialog(
@@ -690,111 +997,133 @@ private fun BuiltInModelSection(
     onSelect: (String) -> Unit,
 ) {
     val states by modelManager.states.collectAsStateWithLifecycle()
+    val colors = LocalEchoesColors.current
     var deleteTarget by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.padding(top = 4.dp)) {
-        LocalModels.all.forEach { model ->
+    Column {
+        LocalModels.all.forEachIndexed { index, model ->
             val state = states[model.id] ?: SttModelState()
-            GlassSurface(
-                shape = RoundedCornerShape(16.dp),
-                contentPadding = PaddingValues(12.dp),
+            val ready = state.ready
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelect(model.id) },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = model.id == selectedId,
-                        onClick = { onSelect(model.id) },
+                EchoSwitch(
+                    checked = model.id == selectedId,
+                    onCheckedChange = { onSelect(model.id) },
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = model.name,
+                        color = colors.text,
+                        fontSize = 12.5.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        letterSpacing = (-0.1).sp,
                     )
-                    Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "${model.approxMb} МБ" + if (model.livePreview) " · живой текст" else "",
+                        color = colors.muted,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    if (ready && model.id != LocalModels.GIGAAM.id) {
                         Text(
-                            text = "${model.name} · ${model.approxMb} МБ",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = model.description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = stringResource(R.string.stt_model_ready),
+                            color = colors.accent,
+                            fontSize = 9.5.sp,
                             modifier = Modifier.padding(top = 2.dp),
                         )
-                        if (!model.livePreview) {
-                            Text(
-                                text = stringResource(R.string.stt_model_live_off),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
                     }
-                }
-                when {
-                    state.downloading -> {
-                        LinearProgressIndicator(
-                            progress = { state.progress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp),
+                    if (state.downloading) {
+                        SettingsProgress(
+                            progress = state.progress,
+                            onAura = false,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
                         Text(
                             text = stringResource(
                                 R.string.gigaam_downloading,
                                 (state.progress * 100).roundToInt(),
                             ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 4.dp),
+                            color = colors.muted,
+                            fontSize = 9.5.sp,
+                            modifier = Modifier.padding(top = 3.dp),
                         )
                     }
-
-                    state.ready -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(R.string.stt_model_ready),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
+                    state.error?.let { error ->
+                        Text(
+                            text = error,
+                            color = colors.danger,
+                            fontSize = 9.5.sp,
+                            modifier = Modifier.padding(top = 3.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                when {
+                    model.id == LocalModels.GIGAAM.id || ready -> {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.yellow)
+                                .then(
+                                    if (model.id == LocalModels.GIGAAM.id) {
+                                        Modifier
+                                    } else {
+                                        Modifier.clickable { deleteTarget = model.id }
+                                    },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = if (model.id == LocalModels.GIGAAM.id) {
+                                    stringResource(R.string.stt_model_ready)
+                                } else {
+                                    stringResource(R.string.stt_model_delete)
+                                },
+                                tint = Color(0xFF141310),
+                                modifier = Modifier.size(15.dp),
                             )
-                            TextButton(onClick = { deleteTarget = model.id }) {
-                                Text(
-                                    text = stringResource(R.string.stt_model_delete),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
                         }
                     }
-
+                    state.downloading -> {
+                        SettingsMeta("${(state.progress * 100).roundToInt()}%")
+                    }
                     else -> {
-                        state.error?.let { error ->
-                            Text(
-                                text = error,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                        TextButton(
-                            onClick = { modelManager.startDownload(model) },
-                            modifier = Modifier.padding(top = 2.dp),
+                        Box(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.verticalGradient(listOf(colors.btnTop, colors.btnBottom)),
+                                )
+                                .clickable { modelManager.startDownload(model) }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                stringResource(
+                                text = stringResource(
                                     if (state.error != null) {
                                         R.string.gigaam_retry
                                     } else {
                                         R.string.stt_model_download
                                     },
                                 ),
+                                color = colors.btnInk,
+                                fontSize = 11.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             )
                         }
                     }
                 }
+            }
+            if (index < LocalModels.all.lastIndex) {
+                HorizontalDivider(color = colors.line2)
             }
         }
     }

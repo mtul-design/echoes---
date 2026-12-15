@@ -106,6 +106,9 @@ interface SessionDao {
     @Query("UPDATE recording_sessions SET text = :text WHERE id = :id")
     suspend fun updateText(id: String, text: String)
 
+    @Query("UPDATE recording_sessions SET status = :status, engine = :engine WHERE id = :id")
+    suspend fun updateStatusAndEngine(id: String, status: String, engine: String)
+
     @Query("UPDATE session_takes SET audioPath = NULL WHERE sessionId = :id")
     suspend fun clearTakeAudio(id: String)
 

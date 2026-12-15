@@ -30,16 +30,18 @@ fun AuraSurface(
     shape: RoundedCornerShape = RoundedCornerShape(22.dp),
     contentPadding: PaddingValues = PaddingValues(horizontal = 13.dp, vertical = 12.dp),
     onClick: (() -> Unit)? = null,
+    forceDark: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = LocalEchoesColors.current
-    val style = auraStyle(kind, colors.dark)
+    val dark = colors.dark || forceDark
+    val style = auraStyle(kind, dark)
     val clickable = if (onClick != null) {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     } else {
         Modifier
     }
-    val borderColor = if (colors.dark) Color(0x29FFFFFF) else Color(0xBFFFFFFF)
+    val borderColor = if (dark) Color(0x29FFFFFF) else Color(0xBFFFFFFF)
 
     Box(
         modifier = modifier
@@ -52,7 +54,7 @@ fun AuraSurface(
                         radius = max(size.width, size.height) * 0.78f,
                     ),
                 )
-                if (colors.dark) {
+                if (dark) {
                     drawRect(
                         brush = Brush.linearGradient(
                             0f to Color(0x80000000),

@@ -12,6 +12,8 @@ import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.data.db.EchoesDatabase
 import com.echoes.app.core.data.settings.echoesSettingsDataStore
+import com.echoes.app.core.transcription.SessionRetranscriber
+import com.echoes.app.core.transcription.cleanupSttTempFiles
 import com.echoes.app.core.transcription.local.SttModelManager
 import com.echoes.app.core.update.UpdateChecker
 import com.echoes.app.core.update.UpdateInstaller
@@ -45,6 +47,13 @@ class AppContainer(context: Context) {
     )
     val sttClient: SttClient = SttClient(speechSettingsRepository)
     val sttModelManager: SttModelManager = SttModelManager(appContext, appScope)
+    val sessionRetranscriber: SessionRetranscriber = SessionRetranscriber(
+        sessionRepository = sessionRepository,
+        settingsRepository = settingsRepository,
+        speechRepository = speechSettingsRepository,
+        sttClient = sttClient,
+        modelManager = sttModelManager,
+    )
     val updateChecker: UpdateChecker = UpdateChecker(appScope)
     val updateInstaller: UpdateInstaller = UpdateInstaller(appContext, appScope)
     val recordingController: RecordingController = RecordingController(
@@ -58,6 +67,9 @@ class AppContainer(context: Context) {
     )
 
     init {
+        appScope.launch(Dispatchers.IO) {
+            runCatching { cleanupSttTempFiles(File(appContext.filesDir, "recordings")) }
+        }
         appScope.launch {
             runCatching {
                 sessionRepository.purgeExpired(

@@ -59,6 +59,7 @@ import com.echoes.app.core.ai.AiConnection
 import com.echoes.app.core.ai.AiSettings
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassSurface
+import com.echoes.app.ui.components.SettingsCardHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,22 +85,12 @@ fun AiSettingsSection(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 22.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         if (showHeader) {
-            Text(
-                text = stringResource(if (speech) R.string.stt_settings_title else R.string.ai_settings_title),
-                style = MaterialTheme.typography.labelLarge,
-                letterSpacing = 1.2.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(if (speech) R.string.stt_settings_hint else R.string.ai_settings_hint),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
+            SettingsCardHeader(
+                title = stringResource(if (speech) R.string.stt_settings_title else R.string.ai_settings_title),
+                subtitle = stringResource(if (speech) R.string.stt_settings_hint else R.string.ai_settings_hint),
             )
         }
 

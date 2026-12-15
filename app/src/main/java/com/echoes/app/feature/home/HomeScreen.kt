@@ -83,7 +83,7 @@ fun HomeScreen(
     onReturnToRecording: () -> Unit,
 ) {
     val viewModel: HomeViewModel = viewModel(
-        factory = HomeViewModel.factory(sessionRepository, settingsRepository),
+        factory = HomeViewModel.factory(sessionRepository, settingsRepository, recordingController.sessionId),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val recordingState by recordingController.state.collectAsStateWithLifecycle()
@@ -467,6 +467,7 @@ private fun LastSessionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 86.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -505,7 +506,6 @@ private fun LastSessionCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Spacer(Modifier.weight(1f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

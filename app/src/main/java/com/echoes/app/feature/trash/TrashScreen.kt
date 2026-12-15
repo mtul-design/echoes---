@@ -47,6 +47,7 @@ import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
+import com.echoes.app.ui.pluralDays
 import com.echoes.app.ui.pluralRecords
 import kotlinx.coroutines.launch
 
@@ -186,8 +187,26 @@ private fun TrashRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val daysLeft = session.deletedAt?.let { deletedAt ->
+            val remaining = deletedAt + SessionRepository.TRASH_TTL_MS - System.currentTimeMillis()
+            maxOf(1L, (remaining + 86_400_000L - 1L) / 86_400_000L).toInt()
+        }
         Text(
-            text = "${formatDate(session.createdAt)} · ${formatDuration(session.durationMs)}",
+            text = buildString {
+                append(formatDate(session.createdAt))
+                append(" · ")
+                append(formatDuration(session.durationMs))
+                if (daysLeft != null) {
+                    append(" · ")
+                    append(
+                        stringResource(
+                            R.string.trash_deletes_in,
+                            daysLeft,
+                            pluralDays(daysLeft),
+                        ),
+                    )
+                }
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp),

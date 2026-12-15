@@ -155,6 +155,10 @@ class SessionRepository(
         dao.upsertSession(existing.copy(status = SessionStatus.DRAFT_ONLY.name, engine = engine))
     }
 
+    suspend fun setStatusAndEngine(sessionId: String, status: SessionStatus, engine: String) {
+        dao.updateStatusAndEngine(sessionId, status.name, engine)
+    }
+
     suspend fun saveInsight(insight: Insight) {
         dao.upsertInsight(insight.toEntity())
     }

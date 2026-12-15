@@ -92,6 +92,7 @@ data class SessionSummary(
     val snippet: String,
     val hasAudio: Boolean,
     val hasInsights: Boolean,
+    val deletedAt: Long? = null,
 )
 
 data class Transcript(

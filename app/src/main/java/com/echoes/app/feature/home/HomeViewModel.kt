@@ -9,8 +9,8 @@ import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.SessionSummary
 import com.echoes.app.core.model.SortOrder
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class HomeUiState(
@@ -22,13 +22,15 @@ data class HomeUiState(
 class HomeViewModel(
     sessionRepository: SessionRepository,
     settingsRepository: SettingsRepository,
+    activeSessionId: StateFlow<String?>,
 ) : ViewModel() {
     val state = combine(
-        sessionRepository.observeSessions("", SortOrder.NEWEST).map { it.firstOrNull() },
+        sessionRepository.observeSessions("", SortOrder.NEWEST),
+        activeSessionId,
         settingsRepository.settings,
-    ) { lastSession, settings ->
+    ) { sessions, activeId, settings ->
         HomeUiState(
-            lastSession = lastSession,
+            lastSession = sessions.firstOrNull { it.id != activeId },
             language = settings.language,
             saveAudio = settings.saveAudio,
         )
@@ -42,8 +44,9 @@ class HomeViewModel(
         fun factory(
             sessionRepository: SessionRepository,
             settingsRepository: SettingsRepository,
+            activeSessionId: StateFlow<String?>,
         ) = viewModelFactory {
-            initializer { HomeViewModel(sessionRepository, settingsRepository) }
+            initializer { HomeViewModel(sessionRepository, settingsRepository, activeSessionId) }
         }
     }
 }

@@ -1,11 +1,15 @@
 package com.echoes.app.feature.record
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -138,6 +142,7 @@ fun RecordScreen(
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
     val colors = LocalEchoesColors.current
+    val copied = stringResource(R.string.copied)
     val modelStates by container.sttModelManager.states.collectAsStateWithLifecycle()
     val modelState = modelStates[settings.sttModelId]
     val localLive = settings.transcriptionMode != TranscriptionMode.BUILT_IN ||
@@ -516,6 +521,8 @@ fun RecordScreen(
                                 } else {
                                     stringResource(R.string.preparing_recording)
                                 }
+                            } else if (isPaused) {
+                                stringResource(R.string.record_paused_hint)
                             } else if ((!settings.liveText || !localLive) && isRecording) {
                                 stringResource(R.string.record_live_off_hint)
                             } else {
@@ -634,6 +641,20 @@ fun RecordScreen(
                             Spacer(Modifier.height(24.dp))
                         }
                     }
+                }
+                val transcript = listOf(fullText, partial)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                if (transcript.isNotBlank()) {
+                    EchoGhostButton(
+                        text = stringResource(R.string.copy_text),
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("ECHOES", transcript))
+                            Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
