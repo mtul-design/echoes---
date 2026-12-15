@@ -11,12 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
+import com.echoes.app.ui.theme.LocalEchoesColors
 
 @Composable
 fun GlassSurface(
@@ -26,11 +23,7 @@ fun GlassSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = if (dark) Color.White.copy(alpha = 0.055f) else Color.White.copy(alpha = 0.62f)
-    val top = if (dark) Color.White.copy(alpha = 0.085f) else Color.White.copy(alpha = 0.78f)
-    val border = MaterialTheme.colorScheme.outline.copy(alpha = if (dark) 0.55f else 0.7f)
-
+    val colors = LocalEchoesColors.current
     val clickable = if (onClick != null) {
         Modifier.clickable(role = Role.Button, onClick = onClick)
     } else {
@@ -40,8 +33,8 @@ fun GlassSurface(
     Column(
         modifier = modifier
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(top, base)))
-            .border(1.dp, border, shape)
+            .background(colors.glass)
+            .border(1.dp, colors.line, shape)
             .then(clickable)
             .padding(contentPadding),
         content = content,

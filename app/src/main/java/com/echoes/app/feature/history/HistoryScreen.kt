@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -28,15 +31,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,27 +55,35 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.echoes.app.R
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.model.Session
-import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.SessionSummary
 import com.echoes.app.feature.detail.ExportSheet
+import com.echoes.app.ui.components.AuraSurface
+import com.echoes.app.ui.components.DotMatrixText
+import com.echoes.app.ui.components.EchoChip
 import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
-import com.echoes.app.ui.components.StatusBadge
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralRecords
+import com.echoes.app.ui.theme.LocalEchoesColors
+import com.echoes.app.ui.theme.auraForDuration
+import com.echoes.app.ui.theme.auraStyle
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -90,6 +100,7 @@ fun HistoryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val colors = LocalEchoesColors.current
 
     var more by remember { mutableStateOf<SessionSummary?>(null) }
     var exportTarget by remember { mutableStateOf<Session?>(null) }
@@ -106,12 +117,12 @@ fun HistoryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 4.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassIconButton(
@@ -122,8 +133,12 @@ fun HistoryScreen(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.history_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                        fontSize = 20.sp,
+                    ),
+                    color = colors.text,
                 )
                 Spacer(Modifier.weight(1f))
                 GlassIconButton(
@@ -136,15 +151,14 @@ fun HistoryScreen(
             SearchField(
                 query = state.query,
                 onQueryChange = viewModel::setQuery,
-                modifier = Modifier.padding(top = 10.dp),
             )
 
             if (state.items.isNotEmpty()) {
-                Text(
-                    text = "${state.items.size} ${pluralRecords(state.items.size)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                val totalMs = state.items.sumOf { it.durationMs }
+                EchoChip(
+                    text = "${state.items.size} ${pluralRecords(state.items.size)} · ${formatDuration(totalMs)}",
+                    dot = true,
+                    modifier = Modifier.padding(top = 10.dp),
                 )
             }
 
@@ -174,17 +188,21 @@ fun HistoryScreen(
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 8.dp),
                     contentPadding = PaddingValues(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(state.items, key = { it.id }) { session ->
-                        HistoryRow(
+                        HistoryCard(
                             session = session,
                             onClick = { onOpenSession(session.id) },
                             onMore = { more = session },
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                     }
                 }
             }
@@ -318,27 +336,29 @@ private fun SearchField(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalEchoesColors.current
     GlassSurface(
-        shape = RoundedCornerShape(14.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.heightIn(min = 46.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = colors.dim,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(9.dp))
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onBackground,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.text),
+                cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
                     .weight(1f)
                     .padding(vertical = 12.dp),
@@ -347,19 +367,22 @@ private fun SearchField(
                         Text(
                             text = stringResource(R.string.history_search),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.dim,
                         )
                     }
                     innerTextField()
                 },
             )
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.size(28.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.clear_search),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
+                        tint = colors.muted,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -368,61 +391,80 @@ private fun SearchField(
 }
 
 @Composable
-private fun HistoryRow(
+private fun HistoryCard(
     session: SessionSummary,
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
-    Row(
+    val kind = auraForDuration(session.durationMs)
+    val style = auraStyle(kind)
+    AuraSurface(
+        kind = kind,
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
+            .heightIn(min = 104.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 80.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
                 Text(
                     text = session.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
+                    color = style.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp,
+                    lineHeight = 18.5.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(6.dp))
-                StatusBadge(status = session.status)
-                if (session.hasInsights) {
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "AI",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onMore),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.history_more),
+                        tint = style.title.copy(alpha = 0.75f),
+                        modifier = Modifier.size(16.dp),
                     )
                 }
             }
-            Text(
-                text = "${formatDate(session.createdAt)} · ${formatDuration(session.durationMs)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-            Text(
-                text = session.snippet.ifBlank { stringResource(R.string.detail_no_text) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-        IconButton(onClick = onMore) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = stringResource(R.string.history_more),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = formatDate(session.createdAt),
+                    color = style.day,
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                DotMatrixText(
+                    text = formatDuration(session.durationMs),
+                    height = 16.dp,
+                    color = style.ink,
+                )
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.echoes.app.ui.theme.LocalEchoesColors
 
 @Composable
 fun EmptyState(
@@ -30,6 +31,7 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val colors = LocalEchoesColors.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -40,33 +42,29 @@ fun EmptyState(
             modifier = Modifier
                 .size(76.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                    CircleShape,
-                ),
+                .background(colors.glass)
+                .border(1.dp, colors.line, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
+                tint = colors.yellowInk,
+                modifier = Modifier.size(26.dp),
             )
         }
         Spacer(Modifier.height(16.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = colors.text,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(6.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.muted,
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {

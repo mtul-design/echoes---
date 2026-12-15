@@ -1,12 +1,13 @@
 package com.echoes.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -14,12 +15,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.echoes.app.R
 import com.echoes.app.core.model.SessionStatus
+import com.echoes.app.ui.theme.LocalEchoesColors
 
 @Composable
 fun StatusBadge(
     status: SessionStatus,
     modifier: Modifier = Modifier,
 ) {
+    val colors = LocalEchoesColors.current
     val label = stringResource(
         when (status) {
             SessionStatus.DRAFT -> R.string.status_draft
@@ -28,31 +31,35 @@ fun StatusBadge(
             SessionStatus.DRAFT_ONLY -> R.string.status_draft_only
         },
     )
+    val shape = RoundedCornerShape(999.dp)
     val color = when (status) {
-        SessionStatus.FINAL -> MaterialTheme.colorScheme.primary
-        SessionStatus.REFINING -> Color(0xFFE8B04A)
-        SessionStatus.DRAFT -> MaterialTheme.colorScheme.onSurfaceVariant
-        SessionStatus.DRAFT_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
+        SessionStatus.FINAL -> Color(0xFF101010)
+        SessionStatus.REFINING -> Color(0xFF2A1A00)
+        SessionStatus.DRAFT -> colors.muted
+        SessionStatus.DRAFT_ONLY -> colors.muted
     }
     val background = when (status) {
-        SessionStatus.FINAL -> MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-        SessionStatus.REFINING -> Color(0xFFE8B04A).copy(alpha = 0.1f)
-        SessionStatus.DRAFT -> MaterialTheme.colorScheme.surface.copy(alpha = 0.2f)
-        SessionStatus.DRAFT_ONLY -> MaterialTheme.colorScheme.surface.copy(alpha = 0.2f)
+        SessionStatus.FINAL -> colors.yellow
+        SessionStatus.REFINING -> colors.warn
+        SessionStatus.DRAFT -> colors.glass2
+        SessionStatus.DRAFT_ONLY -> colors.glass2
+    }
+    val border = if (status == SessionStatus.FINAL || status == SessionStatus.REFINING) {
+        Modifier
+    } else {
+        Modifier.border(1.dp, colors.line, shape)
     }
 
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(5.dp),
-        color = background,
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-        )
-    }
+    Text(
+        text = label,
+        modifier = modifier
+            .clip(shape)
+            .background(background)
+            .then(border)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        color = color,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.3.sp,
+    )
 }

@@ -1,5 +1,6 @@
 package com.echoes.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,10 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.echoes.app.ui.theme.LocalEchoesPalette
+import com.echoes.app.ui.theme.LocalEchoesColors
 
 @Composable
 fun EchoPrimaryButton(
@@ -39,36 +41,34 @@ fun EchoPrimaryButton(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
     loading: Boolean = false,
+    stage: Boolean = false,
 ) {
     val shape = CircleShape
-    val palette = LocalEchoesPalette.current
+    val colors = LocalEchoesColors.current
+    val top = if (stage) Color(0xFFFFFEF8) else colors.ctaTop
+    val bottom = if (stage) Color(0xFFEEE8D9) else colors.ctaBottom
+    val ink = if (stage) Color(0xFF141310) else colors.ctaInk
+    val active = enabled && !loading
     Button(
         onClick = onClick,
         modifier = modifier
             .height(54.dp)
+            .graphicsLayer { alpha = if (active) 1f else 0.55f }
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.secondary,
-                        MaterialTheme.colorScheme.primary,
-                        palette.accent3,
-                    ),
-                ),
-            ),
-        enabled = enabled && !loading,
+            .background(Brush.verticalGradient(listOf(top, bottom))),
+        enabled = active,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
-            contentColor = Color.White,
+            contentColor = ink,
             disabledContainerColor = Color.Transparent,
-            disabledContentColor = Color.White.copy(alpha = 0.55f),
+            disabledContentColor = ink.copy(alpha = 0.7f),
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(
-                color = Color.White,
+                color = ink,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(18.dp),
             )
@@ -77,7 +77,10 @@ fun EchoPrimaryButton(
                 Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(7.dp))
             }
-            Text(text)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            )
         }
     }
 }
@@ -89,29 +92,39 @@ fun EchoGhostButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
+    stage: Boolean = false,
 ) {
     val shape = CircleShape
+    val colors = LocalEchoesColors.current
+    val ink = if (stage) Color.White else colors.text
+    val borderColor = if (stage) Color(0x3DFFFFFF) else colors.line
+    val bg = if (stage) Color(0x1FFFFFFF) else colors.glass
     Button(
         onClick = onClick,
-        modifier = modifier.height(54.dp),
+        modifier = modifier
+            .height(54.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.55f }
+            .clip(shape)
+            .background(bg),
         enabled = enabled,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-            disabledContentColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f),
+            contentColor = ink,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = ink.copy(alpha = 0.5f),
         ),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-        ),
+        border = BorderStroke(1.dp, borderColor),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
         if (leadingIcon != null) {
             Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(7.dp))
         }
-        Text(text)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+        )
     }
 }
 
@@ -121,22 +134,34 @@ fun GlassIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    stage: Boolean = false,
 ) {
     val shape = CircleShape
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val colors = LocalEchoesColors.current
+    val bg = when {
+        stage -> Color(0x1FFFFFFF)
+        colors.dark -> colors.glass
+        else -> Color(0x0A141310)
+    }
+    val borderColor = when {
+        stage -> Color(0x3DFFFFFF)
+        colors.dark -> Color(0x21FFFFFF)
+        else -> colors.line
+    }
+    val tint = if (stage) Color.White else colors.text
     IconButton(
         onClick = onClick,
         modifier = modifier
-            .size(40.dp)
+            .size(44.dp)
             .clip(shape)
-            .background(Color.White.copy(alpha = if (dark) 0.055f else 0.62f))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape),
+            .background(bg)
+            .border(1.dp, borderColor, shape),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onBackground,
+            tint = tint,
         )
     }
 }
@@ -148,28 +173,29 @@ fun EchoChip(
     dot: Boolean = false,
 ) {
     val shape = RoundedCornerShape(999.dp)
+    val colors = LocalEchoesColors.current
     Row(
         modifier = modifier
-            .height(30.dp)
+            .height(28.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape)
+            .background(colors.glass2)
+            .border(1.dp, colors.line, shape)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (dot) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.primary),
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(colors.yellowInk),
             )
         }
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.muted,
         )
     }
 }

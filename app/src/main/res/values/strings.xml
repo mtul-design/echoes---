@@ -17,6 +17,12 @@
     <string name="mode_audio">Текст + аудио</string>
     <string name="mode_text">Только текст</string>
     <string name="last_session">Последняя запись</string>
+    <string name="home_console_label">Новая</string>
+    <string name="home_console_sub">запись</string>
+    <string name="home_console_hint">Нажмите, чтобы записать</string>
+    <string name="last_session_label">Последняя</string>
+    <string name="last_session_sub">запись</string>
+    <string name="theme_aura_badge">Aura</string>
 
     <string name="appearance">Оформление</string>
     <string name="theme_light">Светлая</string>

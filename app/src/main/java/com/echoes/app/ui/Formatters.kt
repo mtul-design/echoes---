@@ -39,6 +39,27 @@ fun formatDate(
     }
 }
 
+fun formatTime(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    Instant.ofEpochMilli(epochMs).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm", RU))
+
+fun formatShortDay(
+    epochMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    val dateTime = Instant.ofEpochMilli(epochMs).atZone(zone)
+    val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    val date = dateTime.toLocalDate()
+    return when {
+        date == today -> "Сегодня"
+        date == today.minusDays(1) -> "Вчера"
+        else -> {
+            val pattern = if (date.year != today.year) "d MMMM yyyy" else "d MMMM"
+            dateTime.format(DateTimeFormatter.ofPattern(pattern, RU))
+        }
+    }
+}
+
 fun wordCount(text: String): Int =
     text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
 

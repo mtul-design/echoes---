@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -98,6 +99,7 @@ import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SegmentedControl
 import com.echoes.app.ui.components.SwitchRow
 import com.echoes.app.ui.components.Waveform
+import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.theme.toUiPalette
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -168,11 +170,21 @@ fun SettingsScreen(
                     onClick = onBack,
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.settings),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Column {
+                    Text(
+                        text = stringResource(R.string.settings),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            fontSize = 20.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = "ECHOES · ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -230,7 +242,10 @@ fun SettingsScreen(
                 ) {
                 if (current == SettingsTab.LOOK) {
                     item {
-                        SectionTitle(stringResource(R.string.appearance))
+                        SectionHeader(
+                            title = stringResource(R.string.appearance),
+                            badge = stringResource(R.string.theme_aura_badge),
+                        )
                         SegmentedControl(
                             options = listOf(
                                 ThemeMode.LIGHT to stringResource(R.string.theme_light),
@@ -823,6 +838,37 @@ private fun SectionTitle(text: String) {    Text(
 }
 
 @Composable
+private fun SectionHeader(title: String, badge: String) {
+    val colors = LocalEchoesColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            letterSpacing = 1.2.sp,
+            color = colors.muted,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = badge,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
+            color = colors.muted,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(colors.glass2)
+                .border(1.dp, colors.line, CircleShape)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
 private fun PaletteGrid(
     selected: Palette,
     onSelected: (Palette) -> Unit,
@@ -851,42 +897,61 @@ private fun PaletteCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(15.dp)
-    val border = if (selected) {
-        Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), shape)
-    } else {
-        Modifier
-    }
-    Box(modifier = modifier.then(border)) {
-        GlassSurface(
-            onClick = onClick,
-            shape = shape,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-            modifier = Modifier.fillMaxWidth(),
+    val colors = LocalEchoesColors.current
+    val ui = palette.toUiPalette().dark
+    val shape = RoundedCornerShape(20.dp)
+    val ringShape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .then(
+                if (selected) {
+                    Modifier
+                        .border(2.dp, colors.text, ringShape)
+                        .padding(2.dp)
+                } else {
+                    Modifier
+                },
+            )
+            .height(60.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(ui.accent2, ui.accent, ui.accent3)))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(listOf(Color(0x05000000), Color(0x42000000))),
+                ),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            val ui = palette.toUiPalette()
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = palette.name.lowercase().replaceFirstChar { it.uppercase() },
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(ui.accent2, ui.accent, ui.accent3))),
-                )
-                Spacer(Modifier.width(9.dp))
-                Text(
-                    text = palette.name.lowercase().replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.weight(1f))
-                if (selected) {
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
+                        tint = Color(0xFF141310),
+                        modifier = Modifier.size(12.dp),
                     )
                 }
             }

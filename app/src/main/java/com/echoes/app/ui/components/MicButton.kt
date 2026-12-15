@@ -10,11 +10,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -33,47 +35,58 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.echoes.app.ui.theme.LocalEchoesPalette
+import com.echoes.app.ui.theme.LocalEchoesColors
+import kotlin.math.PI
+import kotlin.math.sin
 
+/** Cream Aura mic button with ripple rings, used inside the home console. */
 @Composable
 fun MicButton(
     onClick: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    size: Dp = 150.dp,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "micScale")
+    val colors = LocalEchoesColors.current
 
     val transition = rememberInfiniteTransition(label = "micRings")
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(4_200, easing = LinearEasing),
+            animation = tween(4_400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "ringPhase",
     )
-
-    val palette = LocalEchoesPalette.current
-    val accent = palette.accent
-    val accent2 = palette.accent2
-    val accent3 = palette.accent3
+    val floatPhase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(5_500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "micFloat",
+    )
 
     Box(
-        modifier = modifier.size(184.dp),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val baseRadius = 56.dp.toPx()
+            val baseRadius = 52.dp.toPx() * (size.value / 150f)
+            val maxR = this.size.minDimension * 0.5f
             repeat(3) { index ->
                 val progress = (phase + index / 3f) % 1f
+                val radius = baseRadius + progress * (maxR - baseRadius)
                 drawCircle(
-                    color = (if (index == 1) accent3 else accent)
-                        .copy(alpha = (1f - progress) * 0.20f),
-                    radius = baseRadius + progress * 38.dp.toPx(),
+                    color = Color.White.copy(alpha = (1f - progress) * 0.24f),
+                    radius = radius,
                     style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
@@ -81,14 +94,20 @@ fun MicButton(
 
         Box(
             modifier = Modifier
-                .size(112.dp)
+                .offset(y = (sin(floatPhase) * 3).dp)
+                .size(104.dp)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
                 }
                 .shadow(24.dp, CircleShape)
                 .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(accent2, accent, accent3)))
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFFFFFDF4), Color(0xFFEAE7DC), Color(0xFFC9C6BA)),
+                    ),
+                )
+                .border(1.dp, Color(0x8CFFFFFF), CircleShape)
                 .clickable(
                     interactionSource = interaction,
                     indication = LocalIndication.current,
@@ -100,8 +119,16 @@ fun MicButton(
             Icon(
                 imageVector = Icons.Rounded.Mic,
                 contentDescription = contentDescription,
-                tint = Color.White,
+                tint = Color(0xFF141310),
                 modifier = Modifier.size(40.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-12).dp, y = 10.dp)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(colors.yellow),
             )
         }
     }

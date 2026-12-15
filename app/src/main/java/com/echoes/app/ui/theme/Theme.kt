@@ -7,6 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 @Composable
 fun EchoesTheme(
@@ -19,44 +20,57 @@ fun EchoesTheme(
         EchoesThemeMode.DARK -> true
         EchoesThemeMode.SYSTEM -> isSystemInDarkTheme()
     }
+    val colors = if (dark) darkEchoesColors(palette) else lightEchoesColors(palette)
+    val onAccent = if (colors.accent.luminance() > 0.55f) Color(0xFF141310) else Color.White
 
-    CompositionLocalProvider(LocalEchoesPalette provides palette) {
+    CompositionLocalProvider(
+        LocalEchoesPalette provides palette,
+        LocalEchoesColors provides colors,
+    ) {
         MaterialTheme(
-            colorScheme = if (dark) darkColors(palette) else lightColors(palette),
+            colorScheme = if (dark) {
+                darkColorScheme(
+                    primary = colors.accent,
+                    onPrimary = onAccent,
+                    primaryContainer = colors.accent2,
+                    onPrimaryContainer = colors.ctaInk,
+                    secondary = colors.accent2,
+                    onSecondary = colors.ctaInk,
+                    tertiary = colors.accent3,
+                    onTertiary = colors.ctaInk,
+                    background = colors.background,
+                    onBackground = colors.text,
+                    surface = colors.sheet,
+                    onSurface = colors.text,
+                    surfaceVariant = colors.surfaceVariant,
+                    onSurfaceVariant = colors.muted,
+                    outline = colors.line,
+                    error = colors.danger,
+                    onError = Color.White,
+                )
+            } else {
+                lightColorScheme(
+                    primary = colors.accent,
+                    onPrimary = onAccent,
+                    primaryContainer = colors.accent2,
+                    onPrimaryContainer = colors.text,
+                    secondary = colors.accent2,
+                    onSecondary = colors.text,
+                    tertiary = colors.accent3,
+                    onTertiary = colors.text,
+                    background = colors.background,
+                    onBackground = colors.text,
+                    surface = colors.sheet,
+                    onSurface = colors.text,
+                    surfaceVariant = colors.surfaceVariant,
+                    onSurfaceVariant = colors.muted,
+                    outline = colors.line,
+                    error = colors.danger,
+                    onError = Color.White,
+                )
+            },
             typography = EchoesTypography,
             content = content,
         )
     }
 }
-
-private fun lightColors(palette: EchoesPalette) = lightColorScheme(
-    primary = palette.accent,
-    onPrimary = Color.White,
-    primaryContainer = palette.accent2,
-    onPrimaryContainer = EchoesLightText,
-    secondary = palette.accent2,
-    onSecondary = EchoesLightText,
-    background = EchoesLightBackground,
-    onBackground = EchoesLightText,
-    surface = EchoesLightBackground,
-    onSurface = EchoesLightText,
-    surfaceVariant = Color(0xFFE9ECF5),
-    onSurfaceVariant = EchoesLightMuted,
-    outline = Color(0xFFD5DAE8),
-)
-
-private fun darkColors(palette: EchoesPalette) = darkColorScheme(
-    primary = palette.accent,
-    onPrimary = Color.White,
-    primaryContainer = palette.accent2,
-    onPrimaryContainer = EchoesDarkText,
-    secondary = palette.accent2,
-    onSecondary = EchoesDarkText,
-    background = EchoesDarkBackground,
-    onBackground = EchoesDarkText,
-    surface = Color(0xFF0F1118),
-    onSurface = EchoesDarkText,
-    surfaceVariant = Color(0xFF161A24),
-    onSurfaceVariant = EchoesDarkMuted,
-    outline = Color(0xFF262B38),
-)

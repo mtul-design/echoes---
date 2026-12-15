@@ -121,7 +121,7 @@ fun DetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
         ) {
             Row(
                 modifier = Modifier

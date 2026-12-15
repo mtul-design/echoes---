@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.echoes.app.core.model.VizStyle
-import com.echoes.app.ui.theme.LocalEchoesPalette
+import com.echoes.app.ui.theme.LocalEchoesColors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -31,6 +31,7 @@ fun Waveform(
     active: Boolean,
     viz: VizStyle,
     modifier: Modifier = Modifier,
+    waveColors: List<Color>? = null,
 ) {
     var seconds by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
@@ -40,7 +41,11 @@ fun Waveform(
         }
     }
 
-    val palette = LocalEchoesPalette.current
+    val colors = LocalEchoesColors.current
+    val waveA = waveColors?.getOrNull(0) ?: colors.waveA
+    val waveB = waveColors?.getOrNull(1) ?: colors.waveB
+    val waveC = waveColors?.getOrNull(2) ?: colors.waveC
+    val glowColor = colors.waveC
 
     Canvas(modifier) {
         val gated = ((level - 0.008f) / 0.12f).coerceIn(0f, 1f)
@@ -51,11 +56,11 @@ fun Waveform(
         }
         val pulse = 0.88f + 0.12f * sin(seconds * 2.3f)
         val lv = visual.pow(0.65f) * pulse
-        if (palette.accent3 != palette.accent2) {
+        if (colors.accent3 != colors.accent2) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.waveC.copy(alpha = 0.04f + 0.10f * lv),
+                        glowColor.copy(alpha = 0.04f + 0.10f * lv),
                         Color.Transparent,
                     ),
                     center = Offset(size.width / 2f, size.height / 2f),
@@ -64,8 +69,8 @@ fun Waveform(
             )
         }
         when (viz) {
-            VizStyle.WAVES -> drawWaves(lv, seconds, palette.waveA, palette.waveB, palette.waveC)
-            VizStyle.SPECTRUM -> drawSpectrum(lv, seconds, palette.waveA, palette.waveB, palette.waveC)
+            VizStyle.WAVES -> drawWaves(lv, seconds, waveA, waveB, waveC)
+            VizStyle.SPECTRUM -> drawSpectrum(lv, seconds, waveA, waveB, waveC)
         }
     }
 }

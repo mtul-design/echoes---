@@ -9,6 +9,7 @@ import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -92,6 +94,8 @@ import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.transcription.local.LocalModels
 import com.echoes.app.di.AppContainer
+import com.echoes.app.ui.components.AuraStageBackground
+import com.echoes.app.ui.components.DotMatrixText
 import com.echoes.app.ui.components.EchoGhostButton
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.EchoesBackground
@@ -104,6 +108,7 @@ import com.echoes.app.ui.components.Waveform
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralWords
+import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.wordCount
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -132,6 +137,7 @@ fun RecordScreen(
     val finishSheet by controller.finishSheet.collectAsStateWithLifecycle()
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
+    val colors = LocalEchoesColors.current
     val modelStates by container.sttModelManager.states.collectAsStateWithLifecycle()
     val modelState = modelStates[settings.sttModelId]
     val localLive = settings.transcriptionMode != TranscriptionMode.BUILT_IN ||
@@ -214,6 +220,7 @@ fun RecordScreen(
 
     if (permissionScreen) {
         Box(Modifier.fillMaxSize()) {
+            EchoesBackground(Modifier.fillMaxSize())
             Column(
                 Modifier
                     .fillMaxSize()
@@ -283,65 +290,69 @@ fun RecordScreen(
     val latestError = error ?: (state as? RecordingState.Error)?.message
 
     Box(Modifier.fillMaxSize()) {
-        EchoesBackground(Modifier.fillMaxSize())
+        AuraStageBackground(Modifier.fillMaxSize())
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 16.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassIconButton(
                     icon = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = stringResource(R.string.minimize),
                     onClick = onMinimize,
+                    stage = true,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
+                    DotMatrixText(
                         text = formatDuration(elapsed),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        height = 52.dp,
+                        color = Color.White,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                     ) {
                         Box(
                             Modifier
                                 .size(6.dp)
-                                .then(
-                                    Modifier.background(
-                                        if (isPaused || isFinished) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        CircleShape,
-                                    ),
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isPaused || isFinished -> Color(0x80FFFFFF)
+                                        state is RecordingState.Error -> colors.warn
+                                        else -> colors.yellow
+                                    },
                                 ),
                         )
                         Text(
                             text = statusText.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 1.1.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 1.8.sp,
+                            color = Color(0xB8FFFFFF),
                         )
                         if (canControl || preparing) {
                             Text(
                                 text = stringResource(R.string.record_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color(0xCCFFFFFF),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0x14FFFFFF))
+                                    .border(1.dp, Color(0x38FFFFFF), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
                     }
@@ -351,16 +362,17 @@ fun RecordScreen(
                         icon = Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.history_more),
                         onClick = { menuOpen = true },
+                        stage = true,
                     )
                 } else {
-                    Spacer(Modifier.width(40.dp))
+                    Spacer(Modifier.width(44.dp))
                 }
             }
             if (cloudTranscription) {
                 Text(
                     text = stringResource(R.string.record_cloud_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                    color = colors.yellow,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -375,33 +387,44 @@ fun RecordScreen(
                 )
             }
 
-            Waveform(
-                level = level,
-                active = isRecording,
-                viz = settings.viz,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
-                    .padding(top = 8.dp),
-            )
+                    .height(132.dp)
+                    .padding(top = 16.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color(0x8008070C))
+                    .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp)),
+            ) {
+                Waveform(
+                    level = level,
+                    active = isRecording,
+                    viz = settings.viz,
+                    waveColors = listOf(Color.White, colors.recB, colors.recC),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(Color(0x8C08070C))
+                    .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 if (showPreview) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         val preview = buildAnnotatedString {
                             if (fullText.isNotBlank()) append(fullText.takeLast(2_000))
                             if (partial.isNotBlank()) {
                                 if (fullText.isNotBlank()) append(' ')
-                                withStyle(
-                                    SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                                ) {
+                                withStyle(SpanStyle(color = Color(0x99FFFFFF))) {
                                     append(partial)
                                 }
                             }
@@ -409,8 +432,8 @@ fun RecordScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 10.dp)
-                                .heightIn(max = 200.dp)
+                                .weight(1f)
+                                .heightIn(max = 240.dp)
                                 .fadeEdges()
                                 .clickable { textExpanded = true },
                         ) {
@@ -422,7 +445,7 @@ fun RecordScreen(
                                 Text(
                                     text = preview,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
+                                    color = Color(0xF0FFFFFF),
                                 )
                                 if (isRecording && settings.liveText) {
                                     ShimmerBricks(
@@ -439,20 +462,20 @@ fun RecordScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { textExpanded = true }
-                                .padding(top = 6.dp, bottom = 4.dp),
+                                .padding(top = 6.dp, bottom = 2.dp),
                             horizontalArrangement = Arrangement.End,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = stringResource(R.string.record_full_text),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = colors.yellow,
                             )
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Rounded.OpenInFull,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = colors.yellow,
                                 modifier = Modifier.size(14.dp),
                             )
                         }
@@ -465,8 +488,8 @@ fun RecordScreen(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         if (!preparing && !isPaused) {
-                            ListeningPulse()
-                            Spacer(Modifier.height(14.dp))
+                            ListeningPulse(color = colors.yellow)
+                            Spacer(Modifier.height(13.dp))
                         }
                         Text(
                             text = if (preparing) {
@@ -478,8 +501,8 @@ fun RecordScreen(
                             } else {
                                 stringResource(R.string.record_listening)
                             },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -498,8 +521,8 @@ fun RecordScreen(
                             } else {
                                 stringResource(R.string.record_listening_hint)
                             },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                            color = Color(0xADFFFFFF),
                             textAlign = TextAlign.Center,
                         )
                         if (isRecording && !isPaused && settings.liveText && localLive) {
@@ -515,16 +538,16 @@ fun RecordScreen(
 
             latestError?.let { message ->
                 GlassSurface(
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(12.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    contentPadding = PaddingValues(13.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
+                        .padding(top = 8.dp, bottom = 10.dp),
                 ) {
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        color = colors.warn,
                     )
                 }
             }
@@ -532,7 +555,7 @@ fun RecordScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(top = 8.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 EchoGhostButton(
@@ -541,6 +564,7 @@ fun RecordScreen(
                     modifier = Modifier.weight(1f),
                     enabled = canControl,
                     leadingIcon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    stage = true,
                 )
                 EchoPrimaryButton(
                     text = "Завершить",
@@ -548,6 +572,7 @@ fun RecordScreen(
                     modifier = Modifier.weight(1f),
                     enabled = canControl,
                     leadingIcon = Icons.Rounded.Stop,
+                    stage = true,
                 )
             }
         }
@@ -877,7 +902,7 @@ private fun FinishSheet(
 }
 
 @Composable
-private fun ListeningPulse() {
+private fun ListeningPulse(color: Color) {
     val transition = rememberInfiniteTransition(label = "listening")
     val heights = listOf(9.dp, 20.dp, 13.dp, 17.dp)
     Row(
@@ -904,7 +929,7 @@ private fun ListeningPulse() {
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                     .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.primary),
+                    .background(color),
             )
         }
     }
