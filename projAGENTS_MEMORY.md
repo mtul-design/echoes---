@@ -124,10 +124,16 @@
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
 - GigaAM-модель на устройстве: `filesDir/models/gigaam-v3/model.int8.onnx` + `tokens.txt`
 - sherpa-onnx: `app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
-- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.3.1
-  (asset `ECHOES-1.3.1-debug.apk`, 98 242 156 Б,
-  SHA-256 `77CE2F966BDC9A8448D9C671958290E97296AAEEE851A6C1C646B6CFC4C8644A`;
-  предыдущий — v1.3.0)
+- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.4.0
+  (asset `ECHOES-1.4.0-debug.apk`, 98 219 357 Б,
+  SHA-256 `71E84315530B03CAE6A37C28A2A13317B3B325D88AF5E13364D8FACBB43ED86B`;
+  предыдущий — v1.3.1)
+- v1.4.0 — тема Aura из `prototype/v2` в Android-приложении: токены тёмной/светлой
+  темы и 4 палитры (dark/light варианты), точечный фон с цветными засветками,
+  консоль на главной с dot-matrix таймером и дугой, Aura-карточки истории и
+  последней записи (градиент по длительности), двухколоночная сетка истории,
+  полноэкранный Aura-экран записи, swatch-плитки палитр в настройках, кремовая CTA.
+  Новые файлы: `ui/theme/Aura.kt`, `ui/components/DotMatrix.kt`, `ui/components/AuraCard.kt`.
 - v1.3.1 — фикс обновления: `UpdateInstaller` качает APK в `cache/updates`,
   проверяет размер, SHA-256 из GitHub, имя пакета, версию и подпись, затем
   отдаёт файл системному установщику через FileProvider. Нужен
