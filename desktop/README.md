@@ -7,12 +7,14 @@ Windows 11 desktop app. The native shell is **WinUI 3**, the whole interface is 
 - Native WinUI 3 window with working move, resize, minimize, maximize and close.
 - Custom title bar with the ECHOES logo, history toggle and native caption buttons.
 - History sidebar with a show/hide button next to the logo.
-- Input switch on the home screen: **Микрофон / Динамики**.
+- Input switch on the home screen: **Микрофон / Звук с компьютера**.
+- For computer sound — **Монолог** (only computer) or **Диалог** (computer + microphone) mode.
+- Native recording for all modes: microphone, WASAPI loopback and a mixed dialogue track; transcription is performed after the recording stops.
 - Recording screen, history, trash, settings, AI/model settings and export screens from the prototype.
 - Tray icon and `Ctrl+Alt+Space` to open the recording screen.
 - Quick dictation anywhere: hold the assigned key, speak, release. A small pill shows the blinking record dot, timer and the selected waveform/spectrum animation; on release the text is recognized locally, copied to the clipboard and added to the ECHOES history.
 - Hotkeys are assigned in **Настройки → Запись**: click the value and press any key or combination. The recording hotkey also supports bare modifiers (for example right Ctrl); the open-recording hotkey needs a modifier + key or a function key.
-- Local GigaAM-v3 speech recognition through sherpa-onnx; the model is downloaded once (~215 MB).
+- Local GigaAM-v3 speech recognition through sherpa-onnx; the model is downloaded once (~215 MB). Long recordings are split into 20–30 s segments at quiet points before decoding.
 - Optional start with Windows, working in tray.
 - Microphone permission for the HTML recorder.
 - System sound through Windows WASAPI loopback; no screen capture or screen sharing.
@@ -49,9 +51,9 @@ The `Assets` folder must stay next to `ECHOES.exe` (the script copies it).
 
 ## Current limits
 
-- The in-app live-text flow uses the browser SpeechRecognition API when WebView2 exposes it; otherwise the prototype demo stream is used.
+- In the desktop app, recording is native for microphone, computer sound and dialogue; the final transcript appears after the recording stops. The browser-only prototype opened outside the app still uses `getUserMedia` / SpeechRecognition demo behavior.
 - Quick dictation uses the local GigaAM-v3 model. The model is downloaded on the first dictation to `%LOCALAPPDATA%\ECHOES\models\gigaam-v3`.
-- System-sound transcription follows the selected mode: local GigaAM-v3 in «Встроенная» or an OpenAI-compatible STT endpoint in «По API» (settings or the `ECHOES_STT_BASE` / `ECHOES_STT_KEY` / `ECHOES_STT_MODEL` environment variables). In the built-in mode the loopback stream is cut into 4–6 s pieces at pauses and the text appears live while recording.
+- Main-recording transcription follows the selected engine: local GigaAM-v3 in «Встроенная» or an OpenAI-compatible STT endpoint in «По API» (settings or the `ECHOES_STT_BASE` / `ECHOES_STT_KEY` / `ECHOES_STT_MODEL` environment variables). The local engine records the full session and decodes it in 20–30 s segments at quiet points; the computer track is captured through Windows WASAPI loopback.
 - Whisper local models are not wired on desktop yet; the built-in mode always uses GigaAM-v3.
 - A bare letter or digit cannot be a global hotkey (it would block typing); add Ctrl/Alt/Shift. Bare modifiers are allowed for quick dictation only.
 - Right Ctrl is not received while an elevated window is focused (Windows UIPI restriction).

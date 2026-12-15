@@ -238,6 +238,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .seg button.on{background:var(--accent);color:#fff;box-shadow:none}
 .seg button .ic{width:15px;height:15px}
 .home-hero .seg{margin-top:19px}
+.home-hero .seg + .seg{margin-top:10px}
 .hotkey-hint{display:flex;align-items:center;gap:5px;margin-top:15px;font-size:11px;color:var(--muted)}
 .home-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:auto}
 .stat{border:1px solid var(--line);background:var(--glass2);border-radius:10px;padding:11px 13px;min-width:0}
@@ -1112,7 +1113,7 @@ function makeSettings(saved) {
   const d = {
     theme: 'system', palette: 'lavender', lang: 'auto',
     saveAudio: true, autoTitle: true, liveText: true,
-    viz: 'waves', micGain: 1, audioAsked: false, source: 'mic',
+    viz: 'waves', micGain: 1, audioAsked: false, source: 'mic', mode: 'monologue',
     sttMode: 'builtin', sttModel: 'gigaam-v3',
     modelsReady: { 'gigaam-v3': true, 'whisper-tiny': false, 'whisper-base': false },
     prompts: { summary: '', highlights: '', normalize: '' },
@@ -1166,37 +1167,53 @@ const rec = {
   running: false, paused: false, started: 0, base: 0, elapsed: 0,
   timerId: null, wordId: null, savedAt: 0, srTimer: null,
   committed: [], pending: [], int: '', pos: { p: 0, w: 0 },
-  src: 'mic', sim: true, stream: null, ctx: null, an: null, sr: null,
-  nativeAudio: false, nativeLevel: 0, nativeLive: false,
+  src: 'mic', mode: 'mic', sim: true, stream: null, ctx: null, an: null, sr: null,
+  nativeAudio: false, nativeLevel: 0, nativeStatus: null,
   textEl: null, interimEl: null, curP: null, needPara: true,
   stick: true, ended: false
 };
 
-/* Desktop host: system audio is captured by the native WinUI shell. */
+/* Desktop host: all recording modes are captured and transcribed by the native WinUI shell. */
 const desktopHost = window.chrome && window.chrome.webview ? window.chrome.webview : null;
 let nativeAudioDone = null;
+let nativeStartDone = null;
+let nativeStartTimer = null;
 function postDesktop(message) {
   try { if (desktopHost) desktopHost.postMessage(message); } catch (e) {}
 }
 if (desktopHost) {
   desktopHost.addEventListener('message', (event) => {
     const data = event.data || {};
-    if (data.type === 'system-audio-chunk') {
-      const text = String(data.text || '').trim();
-      if (!text || rec.src !== 'out') return;
-      rec.nativeLive = true;
-      text.split(/\s+/).filter(Boolean).forEach((w) => commitWord(w, false));
-      updateTrUI();
-    } else if (data.type === 'system-audio-result') {
+    if (data.type === 'recording-started') {
+      const done = nativeStartDone;
+      nativeStartDone = null;
+      if (nativeStartTimer) { clearTimeout(nativeStartTimer); nativeStartTimer = null; }
+      if (done) done({ ok: true, device: String(data.device || '') });
+    } else if (data.type === 'recording-status') {
+      rec.nativeStatus = {
+        title: String(data.title || 'Распознаём…'),
+        subtitle: String(data.subtitle || ''),
+        progress: typeof data.progress === 'number' ? data.progress : null
+      };
+      if (rec.ended && ui.view === 'rec') refreshRecUI();
+    } else if (data.type === 'recording-result') {
       const done = nativeAudioDone;
       nativeAudioDone = null;
+      if (data.error) toast(String(data.error));
       if (done) done(String(data.text || '').trim());
-    } else if (data.type === 'system-audio-error') {
+    } else if (data.type === 'recording-error') {
       rec.nativeAudio = false;
+      if (nativeStartDone) {
+        const startDone = nativeStartDone;
+        nativeStartDone = null;
+        if (nativeStartTimer) { clearTimeout(nativeStartTimer); nativeStartTimer = null; }
+        startDone({ ok: false, error: String(data.error || 'Не удалось начать запись.') });
+        return;
+      }
       const done = nativeAudioDone;
       nativeAudioDone = null;
+      if (data.error) toast(String(data.error));
       if (done) done('');
-      toast(data.error || 'Системный звук недоступен');
     }
   });
 }
@@ -1256,7 +1273,14 @@ function wordCount(t) { return (String(t || '').trim().match(/\S+/g) || []).leng
 function plural(n, a, b, c) { const n10 = n % 10, n100 = n % 100; if (n10 === 1 && n100 !== 11) return a; if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return b; return c; }
 function gainLabel(g) { const p = Math.round((g - 1) * 100); return p > 0 ? '+' + p + '%' : p < 0 ? p + '%' : '0%'; }
 function maskKey(key) { key = String(key || ''); return key.length <= 10 ? '••••••••' : key.slice(0, 4) + '••••••••' + key.slice(-4); }
-function sourceName(s) { return s === 'out' ? 'Звук из динамиков' : 'Микрофон'; }
+function recordingMode() {
+  if (S.settings.source === 'mic') return 'mic';
+  return S.settings.mode === 'dialogue' ? 'dialogue' : 'monologue';
+}
+function sourceName(s, mode) {
+  if (s !== 'out') return 'Микрофон';
+  return mode === 'dialogue' ? 'Диалог' : 'Звук с компьютера';
+}
 function localModel(id) { return LOCAL_MODELS.find((m) => m.id === id) || LOCAL_MODELS[0]; }
 function aiList(kind) { return kind === 'text' ? S.aiText : S.aiStt; }
 function aiConfigured() { return S.aiText.some((c) => c.key); }
@@ -1464,42 +1488,52 @@ function renderMain() {
 /* ================= views ================= */
 function homeView() {
   const isOut = S.settings.source === 'out';
+  const dialogue = isOut && S.settings.mode === 'dialogue';
+  const startLabel = !isOut
+    ? 'Начать запись с микрофона'
+    : (dialogue ? 'Начать запись в режиме диалога' : 'Начать запись звука с компьютера');
   return '<div class="home-page"><div class="home-inner">' +
     '<div class="home-hero">' +
       '<div class="mic-wrap"><span class="ring"></span><span class="ring r2"></span><span class="ring r3"></span>' +
-        '<button class="mic" data-act="start" aria-label="' + (isOut ? 'Начать запись звука из динамиков' : 'Начать запись с микрофона') + '">' +
+        '<button class="mic" data-act="start" aria-label="' + startLabel + '">' +
           svg(isOut ? 'speaker' : 'mic', 38) + '</button></div>' +
       '<div class="seg home-source" role="group" aria-label="Источник звука">' +
         '<button data-act="source" data-v="mic" class="' + (!isOut ? 'on' : '') + '">' + svg('mic', 14) + 'Микрофон</button>' +
-        '<button data-act="source" data-v="out" class="' + (isOut ? 'on' : '') + '">' + svg('speaker', 14) + 'Динамики</button>' +
+        '<button data-act="source" data-v="out" class="' + (isOut ? 'on' : '') + '">' + svg('speaker', 14) + 'Звук с компьютера</button>' +
       '</div>' +
+      (isOut ? '<div class="seg home-mode" role="group" aria-label="Режим записи">' +
+        '<button data-act="mode" data-v="monologue" title="Только звук с компьютера" class="' + (!dialogue ? 'on' : '') + '">Монолог</button>' +
+        '<button data-act="mode" data-v="dialogue" title="Звук с компьютера и микрофон" class="' + (dialogue ? 'on' : '') + '">Диалог</button>' +
+      '</div>' : '') +
     '</div>' +
   '</div></div>';
 }
 
 function recView() {
-  const live = S.settings.liveText && !S.demo.noModel;
+  const native = rec.nativeAudio;
+  const live = !native && S.settings.liveText && !S.demo.noModel;
+  const liveText = rec.paused ? 'пауза' : (native ? 'запись' : 'слушаем');
   return '<div class="rec-page ' + (rec.paused ? 'paused' : '') + '" id="recPage">' +
     '<div class="rec-head">' +
       '<button class="icon-btn" data-act="minimize" title="Свернуть запись">' + svg('down', 18) + '</button>' +
       '<div class="rec-clock"><div class="rec-time" id="recTimer">' + fmtDur(currentElapsed() / 1000) + '</div>' +
         '<div class="rec-state"><i id="recDot"></i><span id="recStatus">' + (rec.paused ? 'Пауза' : 'Запись') + '</span>' +
         '<span class="rec-badge" id="recBadge">' + (live ? 'Черновик · локально' : 'Запись локально') + '</span></div></div>' +
-      '<span class="rec-src">' + svg(rec.src === 'out' ? 'speaker' : 'mic', 14) + sourceName(rec.src) + '</span>' +
+      '<span class="rec-src">' + svg(rec.src === 'out' ? 'speaker' : 'mic', 14) + sourceName(rec.src, rec.mode) + '</span>' +
       '<button class="icon-btn" data-act="rec-menu" title="Меню записи">' + svg('more', 18) + '</button>' +
     '</div>' +
     '<div class="rec-viz"><svg id="vizSvg" viewBox="0 0 800 168" preserveAspectRatio="none" aria-hidden="true"></svg></div>' +
-    '<div class="cloud-hint ' + (sttConfigured() ? 'show' : '') + '" id="cloudHint">' + svg('cloud', 12) + ' Текст примерный. После сохранения расшифруем облачной моделью.</div>' +
+    '<div class="cloud-hint ' + (!native && sttConfigured() ? 'show' : '') + '" id="cloudHint">' + svg('cloud', 12) + ' Текст примерный. После сохранения расшифруем облачной моделью.</div>' +
     '<div class="tr-card">' +
-      '<div class="tr-head"><span class="lbl">Живая расшифровка</span>' +
-        '<span class="live" id="trLive"><i></i><span id="trLiveText">' + (rec.paused ? 'пауза' : 'слушаем') + '</span></span>' +
+      '<div class="tr-head"><span class="lbl">' + (native ? 'Расшифровка' : 'Живая расшифровка') + '</span>' +
+        '<span class="live" id="trLive"><i></i><span id="trLiveText">' + liveText + '</span></span>' +
         '<button id="fullTextBtn" data-act="open-full-text" style="display:none">Весь текст ' + svg('right', 12) + '</button>' +
       '</div>' +
       '<div class="tr-scroll" id="trScroll">' +
         '<div id="trText"></div>' +
         '<div class="tr-empty" id="trEmpty"><div class="listen-pulse"><i></i><i></i><i></i><i></i></div>' +
           '<b>' + (live ? 'Слушаем…' : 'Текст появится после остановки') + '</b>' +
-          '<span>' + (live ? 'Говорите — текст будет собираться здесь' : 'Живой текст выключен — расшифровка после записи') + '</span></div>' +
+          '<span>' + (native ? 'Запись идёт — распознаем её после завершения' : (live ? 'Говорите — текст будет собираться здесь' : 'Живой текст выключен — расшифровка после записи')) + '</span></div>' +
       '</div>' +
     '</div>' +
     '<div class="err-box" id="trErr"></div>' +
@@ -1705,16 +1739,19 @@ function tabRec() {
   const dictationKey = S.settings.win.dictationKey || 'rctrl';
   const mainHotkey = S.settings.win.mainHotkey || 'ctrl+alt+space';
   return '<div class="group"><div class="group-title">Источник звука</div><div class="settings-card"><div class="setting">' +
-      '<div class="txt"><div class="s-title">Что записывать</div><div class="s-sub">Микрофон или всё, что играет в системе</div></div>' +
+      '<div class="txt"><div class="s-title">Что записывать</div><div class="s-sub">Микрофон или звук, который играет на компьютере</div></div>' +
       '<div class="seg"><button data-act="source" data-v="mic" class="' + (S.settings.source === 'mic' ? 'on' : '') + '">' + svg('mic', 14) + 'Микрофон</button>' +
-        '<button data-act="source" data-v="out" class="' + (S.settings.source === 'out' ? 'on' : '') + '">' + svg('speaker', 14) + 'Система</button></div>' +
+        '<button data-act="source" data-v="out" class="' + (S.settings.source === 'out' ? 'on' : '') + '">' + svg('speaker', 14) + 'Звук с компьютера</button></div>' +
+    '</div><div class="setting"><div class="txt"><div class="s-title">Режим для звука с компьютера</div><div class="s-sub">Монолог — только компьютер; диалог — компьютер и микрофон</div></div>' +
+      '<div class="seg"><button data-act="mode" data-v="monologue" class="' + (S.settings.mode !== 'dialogue' ? 'on' : '') + '">Монолог</button>' +
+        '<button data-act="mode" data-v="dialogue" class="' + (S.settings.mode === 'dialogue' ? 'on' : '') + '">Диалог</button></div>' +
     '</div><div class="setting"><div class="txt"><div class="s-title">Язык распознавания</div><div class="s-sub">Авто определяет язык по речи</div></div>' +
       '<select class="mini-select" data-lang><option value="auto"' + (S.settings.lang === 'auto' ? ' selected' : '') + '>Авто</option>' +
         '<option value="ru"' + (S.settings.lang === 'ru' ? ' selected' : '') + '>Русский</option>' +
         '<option value="en"' + (S.settings.lang === 'en' ? ' selected' : '') + '>English</option></select></div>' +
     '</div></div>' +
     '<div class="group"><div class="group-title">Запись и текст</div><div class="settings-card">' +
-      settingRow('Живой текст', 'Распознавание на лету — расходует батарею', 'switch', S.settings.liveText, 'toggle', 'liveText') +
+      settingRow('Живой текст', 'В Windows-приложении запись распознаётся после остановки', 'switch', S.settings.liveText, 'toggle', 'liveText') +
       settingRow('Сохранять аудио', 'Дорожка рядом с транскрибацией', 'switch', S.settings.saveAudio, 'toggle', 'saveAudio') +
       settingRow('Автоназвание', 'По первым словам записи', 'switch', S.settings.autoTitle, 'toggle', 'autoTitle') +
       '<div class="mic-cap">Чувствительность микрофона</div>' +
@@ -1727,8 +1764,8 @@ function tabRec() {
       '<div class="setting"><div class="txt"><div class="s-title">Начать запись из любого окна</div><div class="s-sub">Открывает экран записи, работает из трея</div></div>' +
       '<button class="hotkey-btn" data-act="capture-main">' + hotkeyLabel(mainHotkey) + '</button></div>' +
     '</div></div>' +
-    '<div class="group"><div class="group-title">Захват системного звука</div><div class="callout">' + svg('info', 15) +
-      '<span>Звук пишется напрямую из Windows (WASAPI loopback). ECHOES выбирает устройство, на котором сейчас играет звук, иначе — устройство по умолчанию.</span></div></div>';
+    '<div class="group"><div class="group-title">Захват звука с компьютера</div><div class="callout">' + svg('info', 15) +
+      '<span>Звук пишется напрямую из Windows (WASAPI loopback). В режиме монолога распознаётся только компьютер, в диалоге к нему добавляется микрофон. ECHOES выбирает устройство, на котором сейчас играет звук, иначе — устройство по умолчанию.</span></div></div>';
 }
 
 function settingRow(title, sub, cls, on, act, v) {
@@ -1852,7 +1889,8 @@ function resetRecording() {
   rec.committed = []; rec.pending = []; rec.pos = { p: 0, w: 0 };
   rec.int = ''; rec.needPara = true; rec.curP = null; rec.stick = true;
   rec.base = 0; rec.elapsed = 0; rec.paused = false; rec.ended = false;
-  rec.nativeAudio = false; rec.nativeLevel = 0; rec.nativeLive = false;
+  rec.mode = 'mic';
+  rec.nativeAudio = false; rec.nativeLevel = 0; rec.nativeStatus = null;
   rec.textEl = null; rec.interimEl = null; rec.srFinal = '';
 }
 function fullTranscript() {
@@ -1908,6 +1946,18 @@ function commitWord(word, animate) {
   const s = document.createElement('span');
   s.className = animate === false ? 'w still' : 'w';
   s.textContent = word + ' ';
+  p.insertBefore(s, rec.interimEl || null);
+}
+function commitText(text) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return;
+  rec.committed.push(...words);
+  if (!rec.textEl) return;
+  const p = ensurePara();
+  if (!p) return;
+  const s = document.createElement('span');
+  s.className = 'w still';
+  s.textContent = words.join(' ') + ' ';
   p.insertBefore(s, rec.interimEl || null);
 }
 function setInterim(text) {
@@ -1988,24 +2038,28 @@ function refreshRecUI() {
   const status = $('#recStatus');
   const dot = $('#recDot');
   if (status) {
-    if (rec.paused) status.textContent = 'Пауза';
+    if (rec.nativeStatus) status.textContent = rec.nativeStatus.title || 'Распознаём…';
+    else if (rec.paused) status.textContent = 'Пауза';
     else if (isOffline()) status.textContent = 'Нет подключения';
     else if (S.demo.asrError) status.textContent = 'Ошибка распознавания';
     else status.textContent = 'Запись';
   }
-  if (dot) dot.className = rec.paused ? 'paused' : ((isOffline() || S.demo.asrError) ? 'warn' : '');
+  if (dot) dot.className = rec.nativeStatus ? 'warn' : (rec.paused ? 'paused' : ((isOffline() || S.demo.asrError) ? 'warn' : ''));
   const pauseBtn = $('#pauseBtn');
-  if (pauseBtn) pauseBtn.innerHTML = rec.paused ? svg('play', 15) + '<span>Продолжить</span>' : svg('pause', 15) + '<span>Пауза</span>';
+  if (pauseBtn) {
+    pauseBtn.innerHTML = rec.paused ? svg('play', 15) + '<span>Продолжить</span>' : svg('pause', 15) + '<span>Пауза</span>';
+    pauseBtn.disabled = !!rec.nativeStatus || !rec.running;
+  }
   const badge = $('#recBadge');
-  if (badge) badge.textContent = (S.settings.liveText && !S.demo.noModel) ? 'Черновик · локально' : 'Запись локально';
+  if (badge) badge.textContent = rec.nativeStatus ? 'Распознаём' : ((!rec.nativeAudio && S.settings.liveText && !S.demo.noModel) ? 'Черновик · локально' : 'Запись локально');
   const live = $('#trLive');
   if (live) {
-    live.classList.toggle('paused', rec.paused);
+    live.classList.toggle('paused', rec.paused || !!rec.nativeStatus);
     const lt = $('#trLiveText');
-    if (lt) lt.textContent = rec.paused ? 'пауза' : (isOffline() ? 'нет сети' : (S.demo.asrError ? 'ошибка' : 'слушаем'));
+    if (lt) lt.textContent = rec.nativeStatus ? 'распознаём' : (rec.paused ? 'пауза' : (isOffline() ? 'нет сети' : (S.demo.asrError ? 'ошибка' : (rec.nativeAudio ? 'запись' : 'слушаем'))));
   }
   const cloud = $('#cloudHint');
-  if (cloud) cloud.classList.toggle('show', sttConfigured());
+  if (cloud) cloud.classList.toggle('show', !rec.nativeAudio && sttConfigured());
   const err = $('#trErr');
   if (err) {
     if (isOffline() && !rec.paused) {
@@ -2019,6 +2073,18 @@ function refreshRecUI() {
     }
   }
   updateTrUI();
+  if (rec.nativeStatus) updateNativeStatusUI();
+}
+
+function updateNativeStatusUI() {
+  const s = rec.nativeStatus;
+  if (!s) return;
+  const empty = $('#trEmpty');
+  if (!empty) return;
+  const title = s.title || 'Распознаём…';
+  const sub = s.progress != null ? Math.round(s.progress) + '%' : (s.subtitle || 'Подождите немного');
+  empty.innerHTML = '<div class="listen-pulse"><i></i><i></i><i></i><i></i></div><b>' + esc(title) + '</b><span>' + esc(sub) + '</span>';
+  empty.style.display = fullTranscript() ? 'none' : '';
 }
 
 async function startRecording() {
@@ -2027,9 +2093,11 @@ async function startRecording() {
   if (!S.settings.audioAsked) { openAudioAsk(); return; }
   resetRecording();
   rec.src = S.settings.source;
+  rec.mode = recordingMode();
   rec.running = true;
   rec.paused = false;
   rec.sim = true;
+  rec.nativeAudio = !!desktopHost;
   rec.started = Date.now();
   rec.base = 0;
   rec.elapsed = 0;
@@ -2037,22 +2105,66 @@ async function startRecording() {
   startClock();
   clearInterval(rec.wordId);
   rec.wordId = setInterval(tickWords, 290);
-  await acquireAudio();
+  const ok = await acquireAudio();
+  if (!ok) {
+    if (desktopHost) abortRecordingStart();
+    return;
+  }
   if (!rec.running) return;
   startSpeech();
   refreshRecUI();
 }
 
+function startNativeRecording(mode) {
+  return new Promise((resolve) => {
+    nativeStartDone = resolve;
+    if (nativeStartTimer) clearTimeout(nativeStartTimer);
+    nativeStartTimer = setTimeout(() => {
+      if (nativeStartDone === resolve) {
+        nativeStartDone = null;
+        nativeStartTimer = null;
+        resolve({ ok: false, error: 'Не удалось начать запись.' });
+      }
+    }, 8000);
+    postDesktop({ type: 'recording-start', mode: mode });
+  });
+}
+
+function abortRecordingStart() {
+  rec.running = false;
+  rec.paused = false;
+  rec.ended = false;
+  clearInterval(rec.wordId); rec.wordId = null;
+  clearInterval(rec.timerId); rec.timerId = null;
+  stopSpeech();
+  stopViz();
+  if (desktopHost) {
+    rec.nativeAudio = false;
+    postDesktop({ type: 'recording-cancel' });
+  }
+  stopStream();
+  resetRecording();
+  nav('home');
+}
+
 async function acquireAudio() {
   let stream = null;
-  try {
-    if (rec.src === 'out' && desktopHost) {
-      rec.nativeAudio = true;
-      rec.nativeLevel = 0;
-      rec.sim = false;
-      postDesktop({ type: 'system-audio-start' });
-      return;
+  if (desktopHost) {
+    rec.nativeAudio = true;
+    rec.nativeLevel = 0;
+    rec.nativeStatus = null;
+    rec.sim = false;
+    const mode = rec.mode === 'mic' ? 'mic' : (rec.mode === 'dialogue' ? 'dialogue' : 'computer');
+    const res = await startNativeRecording(mode);
+    if (!res || !res.ok) {
+      rec.nativeAudio = false;
+      rec.sim = true;
+      toast((res && res.error) || 'Не удалось начать запись');
+      return false;
     }
+    return true;
+  }
+  try {
     if (rec.src === 'mic') {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } else {
@@ -2062,7 +2174,7 @@ async function acquireAudio() {
       if (stream) stream.getTracks().forEach((t) => t.stop());
       throw new Error('no audio');
     }
-    if (!rec.running) { stream.getTracks().forEach((t) => t.stop()); return; }
+    if (!rec.running) { stream.getTracks().forEach((t) => t.stop()); return false; }
     rec.stream = stream;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -2074,9 +2186,11 @@ async function acquireAudio() {
     stream.getTracks().forEach((t) => {
       t.onended = () => { if (rec.running) stopRec(); };
     });
+    return true;
   } catch (e) {
     rec.sim = true;
     toast(rec.src === 'mic' ? 'Нет доступа к микрофону — текст в демо-режиме' : 'Звук не передаётся — запущен демо-режим');
+    return true;
   }
 }
 
@@ -2139,6 +2253,7 @@ function pauseRec() {
   rec.base = currentElapsed();
   rec.elapsed = rec.base;
   rec.paused = true;
+  if (rec.nativeAudio) postDesktop({ type: 'recording-pause' });
   stopSpeech();
   refreshRecUI();
   updateClocks();
@@ -2148,6 +2263,7 @@ function resumeRec() {
   if (!rec.running) return;
   rec.paused = false;
   rec.started = Date.now();
+  if (rec.nativeAudio) postDesktop({ type: 'recording-resume' });
   startSpeech();
   refreshRecUI();
   renderSidebar();
@@ -2161,15 +2277,15 @@ function stopStream() {
   if (rec.ctx) { try { rec.ctx.close(); } catch (e) {} rec.ctx = null; }
   rec.an = null;
 }
-function stopNativeAudio() {
+function stopNativeRecording() {
   if (!rec.nativeAudio) return Promise.resolve('');
   rec.nativeAudio = false;
   return new Promise((resolve) => {
     nativeAudioDone = resolve;
-    postDesktop({ type: 'system-audio-stop' });
+    postDesktop({ type: 'recording-stop' });
     setTimeout(() => {
       if (nativeAudioDone === resolve) { nativeAudioDone = null; resolve(''); }
-    }, 600000);
+    }, 1800000);
   });
 }
 async function stopRec() {
@@ -2181,19 +2297,21 @@ async function stopRec() {
   clearInterval(rec.wordId); rec.wordId = null;
   clearInterval(rec.timerId); rec.timerId = null;
   stopSpeech();
+  const wasNative = rec.nativeAudio;
   let nativeText = '';
-  if (rec.nativeAudio) {
-    toast('Обрабатываем системный звук…');
-    nativeText = await stopNativeAudio();
+  if (wasNative) {
+    rec.nativeStatus = { title: 'Обрабатываем запись…', subtitle: 'Распознаём речь', progress: null };
+    refreshRecUI();
+    nativeText = await stopNativeRecording();
+    rec.nativeStatus = null;
   }
   stopStream();
   stopViz();
-  if (rec.src === 'mic' && (!S.settings.liveText || S.demo.noModel)) {
+  if (!wasNative && rec.src === 'mic' && (!S.settings.liveText || S.demo.noModel)) {
     LIVE_SCRIPT.slice(0, 2).join(' ').split(/\s+/).forEach((w) => commitWord(w, false));
     rec.pending = [];
   }
-  if (nativeText && !rec.nativeLive) nativeText.split(/\s+/).filter(Boolean).forEach((w) => commitWord(w, false));
-  rec.nativeLive = false;
+  if (nativeText) commitText(nativeText);
   flushPending();
   setInterim('');
   if (rec.interimEl) { rec.interimEl.remove(); rec.interimEl = null; }
@@ -2223,17 +2341,24 @@ function cleanupRecording() {
   stopSpeech();
   if (rec.nativeAudio) {
     rec.nativeAudio = false;
-    postDesktop({ type: 'system-audio-cancel' });
+    postDesktop({ type: 'recording-cancel' });
   }
   if (nativeAudioDone) {
     const done = nativeAudioDone;
     nativeAudioDone = null;
     done('');
   }
+  if (nativeStartDone) {
+    const done = nativeStartDone;
+    nativeStartDone = null;
+    if (nativeStartTimer) { clearTimeout(nativeStartTimer); nativeStartTimer = null; }
+    done({ ok: false, error: '' });
+  }
+  rec.nativeStatus = null;
   stopStream();
   stopViz();
 }
-function resumeFromFinish() {
+async function resumeFromFinish() {
   if (!rec.committed.length && !rec.elapsed) {
     ui.finishOpen = false;
     hideModal();
@@ -2246,13 +2371,27 @@ function resumeFromFinish() {
   rec.running = true;
   rec.paused = false;
   rec.ended = false;
+  rec.nativeStatus = null;
+  rec.nativeAudio = !!desktopHost;
   rec.started = Date.now();
   rec.base = rec.elapsed;
   nav('rec');
   startClock();
   clearInterval(rec.wordId);
   rec.wordId = setInterval(tickWords, 290);
-  acquireAudio();
+  const ok = await acquireAudio();
+  if (!ok) {
+    rec.running = false;
+    rec.paused = true;
+    rec.ended = true;
+    rec.nativeStatus = null;
+    clearInterval(rec.wordId); rec.wordId = null;
+    clearInterval(rec.timerId); rec.timerId = null;
+    refreshRecUI();
+    openFinishSheet();
+    return;
+  }
+  if (!rec.running) return;
   startSpeech();
   refreshRecUI();
   if (ui.view === 'rec') startViz();
@@ -2287,6 +2426,7 @@ function saveRecording() {
     duration: Math.max(1, Math.round(rec.elapsed / 1000)),
     audio: !!S.settings.saveAudio,
     source: rec.src,
+    mode: rec.mode,
     text: text,
     status: 'FINAL',
     engine: stt ? 'Облако · ' + stt.name : localModel(S.settings.sttModel).name + ' · локально',
@@ -2315,6 +2455,7 @@ function discardRecording() {
         duration: Math.max(1, Math.round(rec.elapsed / 1000)),
         audio: !!S.settings.saveAudio,
         source: rec.src,
+        mode: rec.mode,
         text: text,
         summary: null,
         highlights: null
@@ -3225,6 +3366,7 @@ document.addEventListener('click', (e) => {
 
     case 'set-tab': ui.tab = v; renderMain(); break;
     case 'source': S.settings.source = v; persistSettings(); renderMain(); break;
+    case 'mode': S.settings.mode = v === 'dialogue' ? 'dialogue' : 'monologue'; persistSettings(); renderMain(); break;
     case 'theme': S.settings.theme = v; persistSettings(); applyTheme(); renderMain(); break;
     case 'palette': S.settings.palette = v; persistSettings(); applyTheme(); renderMain(); toast('Палитра обновлена'); break;
     case 'viz': S.settings.viz = v; persistSettings(); renderMain(); break;
@@ -3500,6 +3642,7 @@ function restoreDraft() {
 applyTheme();
 if (!PALETTES.some((p) => p.id === S.settings.palette)) S.settings.palette = 'lavender';
 if (S.settings.viz !== 'bars' && S.settings.viz !== 'waves') S.settings.viz = 'waves';
+if (S.settings.mode !== 'dialogue') S.settings.mode = 'monologue';
 persistSettings();
 persistTrash();
 paintIcons();

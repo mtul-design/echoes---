@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -52,10 +51,9 @@ public sealed partial class MainWindow : Window
     private bool _allowClose;
     private bool _webReady;
     private SttSettings? _sttSettings;
-    private SystemAudioSession? _systemAudio;
-    private SystemChunkWorker? _systemChunks;
+    private RecordingSession? _recordingSession;
     private DictationOverlay? _dictationOverlay;
-    private DictationSession? _dictationSession;
+    private MicrophoneCapture? _dictationSession;
     private CancellationTokenSource? _dictationCancellation;
     private readonly Stopwatch _dictationWatch = new();
     private readonly List<object> _pendingDictationResults = new();
@@ -327,14 +325,22 @@ public sealed partial class MainWindow : Window
                     _pushToTalk.Resume();
                     RegisterCurrentMainHotkey();
                     DesktopLog.Write("Hotkey capture: end");
-                    break;                case "system-audio-start":
-                    StartSystemAudio();
                     break;
-                case "system-audio-stop":
-                    _ = StopSystemAudioAsync();
+                case "recording-start":
+                    var mode = root.TryGetProperty("mode", out var modeElement) ? modeElement.GetString() : null;
+                    StartNativeRecording(mode);
                     break;
-                case "system-audio-cancel":
-                    CancelSystemAudio();
+                case "recording-stop":
+                    _ = StopNativeRecordingAsync();
+                    break;
+                case "recording-cancel":
+                    CancelNativeRecording();
+                    break;
+                case "recording-pause":
+                    _recordingSession?.Pause();
+                    break;
+                case "recording-resume":
+                    _recordingSession?.Resume();
                     break;
             }
         }
@@ -366,59 +372,51 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void StartSystemAudio()
+    private void StartNativeRecording(string? modeValue)
     {
-        if (_systemAudio != null) return;
+        if (_recordingSession != null) return;
 
-        var chunked = !string.Equals(_sttSettings?.Mode, "api", StringComparison.OrdinalIgnoreCase);
-        var session = new SystemAudioSession(chunked);
-        var chunks = chunked ? new SystemChunkWorker(_localStt, OnSystemAudioChunkText) : null;
-        session.LevelChanged += OnSystemAudioLevel;
-        if (chunks != null) session.ChunkReady += chunks.Add;
+        var mode = modeValue switch
+        {
+            "mic" => RecordingMode.Microphone,
+            "dialogue" => RecordingMode.Dialogue,
+            _ => RecordingMode.Computer
+        };
 
+        var session = new RecordingSession(mode);
+        session.LevelChanged += OnRecordingLevel;
         try
         {
             session.Start();
-            _systemAudio = session;
-            _systemChunks = chunks;
-            DesktopLog.Write($"System audio capture started: {session.DeviceName} · {session.Format}{(chunked ? " · chunks" : "")}");
-            SendToWeb(new { type = "system-audio-started", device = session.DeviceName });
+            _recordingSession = session;
+            DesktopLog.Write($"Recording started: mode={mode}, device={session.DeviceName}, format={session.Format}");
+            SendToWeb(new { type = "recording-started", device = session.DeviceName });
         }
         catch (Exception ex)
         {
-            session.LevelChanged -= OnSystemAudioLevel;
-            if (chunks != null) session.ChunkReady -= chunks.Add;
+            session.LevelChanged -= OnRecordingLevel;
             session.Dispose();
-            chunks?.Cancel();
-            DesktopLog.Write("System audio failed: " + ex.Message);
-            SendToWeb(new { type = "system-audio-error", error = "Не удалось открыть системный звук: " + ex.Message });
+            DesktopLog.Write("Recording start failed: " + ex);
+            SendToWeb(new { type = "recording-error", error = ex.Message });
         }
     }
 
-    private void OnSystemAudioLevel(double level)
+    private void OnRecordingLevel(double level)
     {
         DispatcherQueue.TryEnqueue(() => SendToWeb(new { type = "audio-level", level }));
     }
 
-    private void OnSystemAudioChunkText(string text)
+    private async Task StopNativeRecordingAsync()
     {
-        DispatcherQueue.TryEnqueue(() => SendToWeb(new { type = "system-audio-chunk", text }));
-    }
-
-    private async Task StopSystemAudioAsync()
-    {
-        var session = _systemAudio;
-        var chunks = _systemChunks;
-        _systemAudio = null;
-        _systemChunks = null;
+        var session = _recordingSession;
+        _recordingSession = null;
         if (session == null)
         {
-            SendToWeb(new { type = "system-audio-result", text = "" });
+            SendToWeb(new { type = "recording-result", text = "" });
             return;
         }
 
-        session.LevelChanged -= OnSystemAudioLevel;
-        DesktopLog.Write($"System audio stop: {session.DeviceName}");
+        session.LevelChanged -= OnRecordingLevel;
         string? wavPath = null;
         try
         {
@@ -426,113 +424,116 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DesktopLog.Write("System audio stop failed: " + ex.Message);
+            DesktopLog.Write("Recording stop failed: " + ex);
         }
         finally
         {
             session.Dispose();
-        }
-
-        if (chunks != null)
-        {
-            session.ChunkReady -= chunks.Add;
-            var text = "";
-            try
-            {
-                text = await chunks.CompleteAsync();
-            }
-            catch (Exception ex)
-            {
-                DesktopLog.Write("System audio chunks failed: " + ex.Message);
-            }
-
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                SendToWeb(new { type = "system-audio-result", text });
-            }
-            else if (chunks.Processed == 0)
-            {
-                SendToWeb(new
-                {
-                    type = "system-audio-error",
-                    error = "Системный звук не записался. Проверьте, что звук воспроизводится, и повторите."
-                });
-            }
-            else
-            {
-                SendToWeb(new { type = "system-audio-error", error = "Речь не распознана." });
-            }
-
-            return;
         }
 
         if (string.IsNullOrWhiteSpace(wavPath) || !File.Exists(wavPath) || new FileInfo(wavPath).Length < 2048)
         {
-            DesktopLog.Write("System audio empty");
-            SendToWeb(new
-            {
-                type = "system-audio-error",
-                error = "Системный звук не записался. Проверьте, что звук воспроизводится, и повторите."
-            });
+            DesktopLog.Write("Recording empty");
+            AudioFiles.TryDelete(wavPath);
+            SendToWeb(new { type = "recording-error", error = "Запись не удалась: звук не записался." });
             return;
         }
 
-        DesktopLog.Write($"System audio ready, bytes={new FileInfo(wavPath).Length}");
-        var config = ResolveSttConfig();
-        if (config == null)
-        {
-            SendToWeb(new
-            {
-                type = "system-audio-error",
-                error = "API распознавания не настроен. Откройте ECHOES → AI и модели."
-            });
-            return;
-        }
-
+        DesktopLog.Write($"Recording ready: bytes={new FileInfo(wavPath).Length}");
         try
         {
-            DesktopLog.Write($"System STT request: {config.BaseUrl} model={config.Model}");
-            var text = await SttClient.TranscribeAsync(wavPath, config, CancellationToken.None);
-            DesktopLog.Write($"System STT result length={text.Length}");
+            var useApi = string.Equals(_sttSettings?.Mode, "api", StringComparison.OrdinalIgnoreCase);
+            var text = useApi
+                ? await TranscribeWithApiAsync(wavPath)
+                : await TranscribeLocalAsync(wavPath);
+
+            text = text.Trim();
+            DesktopLog.Write($"Recording STT done: length={text.Length}, engine={(useApi ? "api" : "local")}");
             if (string.IsNullOrWhiteSpace(text))
             {
-                SendToWeb(new { type = "system-audio-error", error = "Речь не распознана." });
-                return;
+                SendToWeb(new { type = "recording-result", text = "", error = "Речь не распознана." });
             }
-
-            SendToWeb(new { type = "system-audio-result", text });
+            else
+            {
+                SendToWeb(new { type = "recording-result", text });
+            }
         }
         catch (SttException ex)
         {
-            DesktopLog.Write("System STT error: " + ex.Message);
-            SendToWeb(new { type = "system-audio-error", error = ex.Message });
+            DesktopLog.Write("Recording STT error: " + ex.Message);
+            SendToWeb(new { type = "recording-error", error = ex.Message });
+        }
+        catch (OperationCanceledException)
+        {
+            // The app is closing or the recording was cancelled.
         }
         catch (Exception ex)
         {
-            DesktopLog.Write("System STT exception: " + ex);
-            SendToWeb(new { type = "system-audio-error", error = "Не удалось распознать системный звук: " + ex.Message });
+            DesktopLog.Write("Recording STT failed: " + ex);
+            SendToWeb(new { type = "recording-error", error = "Не удалось распознать запись: " + ex.Message });
         }
         finally
         {
-            TryDelete(wavPath);
+            AudioFiles.TryDelete(wavPath);
         }
     }
 
-    private void CancelSystemAudio()
+    private async Task<string> TranscribeLocalAsync(string wavPath)
     {
-        var session = _systemAudio;
-        var chunks = _systemChunks;
-        _systemAudio = null;
-        _systemChunks = null;
-        if (session != null)
+        var lastPercent = -1;
+        var status = new Action<string, string>((title, subtitle) =>
         {
-            session.LevelChanged -= OnSystemAudioLevel;
-            if (chunks != null) session.ChunkReady -= chunks.Add;
-            session.Dispose();
-            DesktopLog.Write("System audio cancelled");
+            DesktopLog.Write($"STT status: {title} · {subtitle}");
+            if (!_modelDownloadNotified && title.StartsWith("Скачиваем", StringComparison.Ordinal))
+            {
+                _modelDownloadNotified = true;
+                ShowTrayBalloon("Первый запуск распознавания", "Скачиваем модель GigaAM-v3 (215 МБ, один раз).");
+            }
+            DispatcherQueue.TryEnqueue(() => SendToWeb(new { type = "recording-status", title, subtitle }));
+        });
+        var progress = new Action<double>(value =>
+        {
+            var percent = (int)Math.Round(Math.Clamp(value, 0, 1) * 100);
+            if (percent == lastPercent) return;
+            lastPercent = percent;
+            DispatcherQueue.TryEnqueue(() => SendToWeb(new
+            {
+                type = "recording-status",
+                title = "Скачиваем модель",
+                subtitle = "GigaAM-v3 · 215 МБ, один раз",
+                progress = percent
+            }));
+        });
+
+        return await _localStt.TranscribeAsync(wavPath, status, progress, CancellationToken.None);
+    }
+
+    private async Task<string> TranscribeWithApiAsync(string wavPath)
+    {
+        var config = ResolveSttConfig();
+        if (config == null)
+        {
+            throw new SttException("API распознавания не настроен. Откройте ECHOES → AI и модели.");
         }
 
-        chunks?.Cancel();
+        DispatcherQueue.TryEnqueue(() => SendToWeb(new
+        {
+            type = "recording-status",
+            title = "Распознаём…",
+            subtitle = "Облако · " + config.Model
+        }));
+        DesktopLog.Write($"Recording STT request: {config.BaseUrl} model={config.Model}");
+        return await SttClient.TranscribeAsync(wavPath, config, CancellationToken.None);
+    }
+
+    private void CancelNativeRecording()
+    {
+        var session = _recordingSession;
+        _recordingSession = null;
+        if (session == null) return;
+        session.LevelChanged -= OnRecordingLevel;
+        session.Dispose();
+        DesktopLog.Write("Recording cancelled");
     }
 
     private void SetupTray()
@@ -599,7 +600,7 @@ public sealed partial class MainWindow : Window
         _dictationCancellation = new CancellationTokenSource();
         _dictationWatch.Restart();
 
-        var session = new DictationSession();
+        var session = new MicrophoneCapture();
         session.LevelChanged += OnDictationLevel;
         try
         {
@@ -1184,12 +1185,6 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static void TryDelete(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return;
-        try { File.Delete(path); } catch { }
-    }
-
     private static string Shorten(string value, int max)
     {
         var text = value.Replace("\r", " ").Replace("\n", " ").Trim();
@@ -1199,7 +1194,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         DesktopLog.Write("MainWindow closed");
-        CancelSystemAudio();
+        CancelNativeRecording();
 
         _pushToTalk.Dispose();
         _dictationCancellation?.Cancel();
@@ -1208,6 +1203,7 @@ public sealed partial class MainWindow : Window
         if (session != null)
         {
             session.LevelChanged -= OnDictationLevel;
+            session.DeleteFile();
             try { session.Dispose(); } catch { }
         }
         _dictationCancellation?.Dispose();
@@ -1219,109 +1215,6 @@ public sealed partial class MainWindow : Window
 
         _hotkeys.Dispose();
         try { Tray.Dispose(); } catch { }
-    }
-
-    private sealed class SystemChunkWorker
-    {
-        private readonly ConcurrentQueue<string> _queue = new();
-        private readonly SemaphoreSlim _signal = new(0);
-        private readonly CancellationTokenSource _cancellation = new();
-        private readonly LocalStt _stt;
-        private readonly Action<string> _onText;
-        private readonly Task _task;
-        private volatile bool _completed;
-        private int _processed;
-        private string _text = "";
-
-        public SystemChunkWorker(LocalStt stt, Action<string> onText)
-        {
-            _stt = stt;
-            _onText = onText;
-            _task = Task.Run(RunAsync);
-        }
-
-        public int Processed => Volatile.Read(ref _processed);
-
-        public void Add(string path)
-        {
-            if (_cancellation.IsCancellationRequested)
-            {
-                SystemAudioSession.TryDelete(path);
-                return;
-            }
-
-            _queue.Enqueue(path);
-            _signal.Release();
-        }
-
-        public async Task<string> CompleteAsync()
-        {
-            _completed = true;
-            _signal.Release();
-            await _task;
-            return _text.Trim();
-        }
-
-        public void Cancel()
-        {
-            _completed = true;
-            _cancellation.Cancel();
-            _signal.Release();
-            while (_queue.TryDequeue(out var path))
-            {
-                SystemAudioSession.TryDelete(path);
-            }
-        }
-
-        private async Task RunAsync()
-        {
-            while (true)
-            {
-                await _signal.WaitAsync();
-                while (_queue.TryDequeue(out var path))
-                {
-                    await ProcessAsync(path);
-                }
-
-                if (_completed) return;
-            }
-        }
-
-        private async Task ProcessAsync(string path)
-        {
-            string? wav = null;
-            try
-            {
-                if (_cancellation.IsCancellationRequested) return;
-                Interlocked.Increment(ref _processed);
-
-                wav = SystemAudioSession.ConvertTo16k(path);
-                if (wav == null) return;
-
-                var text = await _stt.TranscribeAsync(
-                    wav,
-                    (_, _) => { },
-                    _ => { },
-                    _cancellation.Token);
-                if (_cancellation.IsCancellationRequested || string.IsNullOrWhiteSpace(text)) return;
-
-                _text = (_text + " " + text.Trim()).Trim();
-                _onText(text.Trim());
-            }
-            catch (OperationCanceledException)
-            {
-                // Cancelled by the user; the chunk files are deleted below.
-            }
-            catch (Exception ex)
-            {
-                DesktopLog.Write("System chunk STT failed: " + ex.Message);
-            }
-            finally
-            {
-                SystemAudioSession.TryDelete(path);
-                SystemAudioSession.TryDelete(wav);
-            }
-        }
     }
 
     private sealed class DelegateCommand(Action execute) : System.Windows.Input.ICommand

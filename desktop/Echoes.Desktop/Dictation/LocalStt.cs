@@ -9,6 +9,10 @@ namespace Echoes.Desktop.Dictation;
 internal sealed class LocalStt : IDisposable
 {
     private const int SampleRate = 16000;
+    private const int MinSegmentSeconds = 20;
+    private const int MaxSegmentSeconds = 30;
+    private const int FrameSamples = 320;
+    private const int SilenceWindowFrames = 15;
     private const string ModelUrl = "https://huggingface.co/nocmt/GigaAM-v3-E2E-CTC-int8-ONNX/resolve/main/";
     private static readonly ModelFile[] Files =
     {
@@ -32,8 +36,11 @@ internal sealed class LocalStt : IDisposable
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("ECHOES/1.4");
     }
 
-    public bool IsModelReady =>
-        Files.All(file => new FileInfo(Path.Combine(_directory, file.Name)).Length == file.Bytes);
+    public bool IsModelReady => Files.All(file =>
+    {
+        var info = new FileInfo(Path.Combine(_directory, file.Name));
+        return info.Exists && info.Length == file.Bytes;
+    });
 
     public async Task<string> TranscribeAsync(
         string wavPath,
@@ -57,10 +64,28 @@ internal sealed class LocalStt : IDisposable
                 DesktopLog.Write("GigaAM loaded");
             }
 
-            status("Распознаём…", "GigaAM-v3 · локально");
             var samples = ReadSamples(wavPath);
-            var recognizer = _recognizer;
-            return await Task.Run(() => Decode(recognizer, samples), cancellationToken);
+            var segments = SplitIntoSegments(samples);
+            if (segments.Count == 0) return "";
+
+            var parts = new List<string>(segments.Count);
+            for (var i = 0; i < segments.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                status(
+                    "Распознаём…",
+                    segments.Count > 1 ? $"GigaAM-v3 · локально · {i + 1}/{segments.Count}" : "GigaAM-v3 · локально");
+
+                var recognizer = _recognizer;
+                var segment = segments[i];
+                var text = await Task.Run(() => Decode(recognizer, segment), cancellationToken);
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    parts.Add(text.Trim());
+                }
+            }
+
+            return string.Join(" ", parts);
         }
         finally
         {
@@ -87,6 +112,100 @@ internal sealed class LocalStt : IDisposable
         stream.AcceptWaveform(SampleRate, samples);
         recognizer.Decode(stream);
         return stream.Result.Text?.Trim() ?? "";
+    }
+
+    private static List<float[]> SplitIntoSegments(float[] samples)
+    {
+        var segments = new List<float[]>();
+        if (samples.Length == 0) return segments;
+
+        var maxSamples = MaxSegmentSeconds * SampleRate;
+        var minSamples = MinSegmentSeconds * SampleRate;
+        if (samples.Length <= maxSamples)
+        {
+            segments.Add(samples);
+            return segments;
+        }
+
+        var start = 0;
+        while (samples.Length - start > maxSamples)
+        {
+            var limit = start + maxSamples;
+            var cut = FindQuietCut(samples, start + minSamples, limit);
+            if (cut <= start) cut = limit;
+            segments.Add(samples.AsSpan(start, cut - start).ToArray());
+            start = cut;
+        }
+
+        if (start < samples.Length)
+        {
+            var tail = samples.Length - start;
+            if (tail >= SampleRate / 5)
+            {
+                segments.Add(samples.AsSpan(start, tail).ToArray());
+            }
+            else if (segments.Count > 0)
+            {
+                var last = segments[^1];
+                if (last.Length + tail <= maxSamples)
+                {
+                    var merged = new float[last.Length + tail];
+                    Array.Copy(last, merged, last.Length);
+                    Array.Copy(samples, start, merged, last.Length, tail);
+                    segments[^1] = merged;
+                }
+            }
+        }
+
+        return segments;
+    }
+
+    private static int FindQuietCut(float[] samples, int minCut, int limit)
+    {
+        if (limit - minCut < FrameSamples * 2) return limit;
+
+        var frames = new double[SilenceWindowFrames];
+        var frameIndex = 0;
+        var frameCount = 0;
+        var frameSum = 0.0;
+        var bestRms = double.MaxValue;
+        var bestStart = -1;
+
+        for (var pos = minCut; pos + FrameSamples <= limit; pos += FrameSamples)
+        {
+            double energy = 0;
+            for (var i = 0; i < FrameSamples; i++)
+            {
+                var value = samples[pos + i];
+                energy += value * value;
+            }
+
+            var rms = Math.Sqrt(energy / FrameSamples);
+            if (frameCount < SilenceWindowFrames)
+            {
+                frames[frameCount++] = rms;
+                frameSum += rms;
+            }
+            else
+            {
+                frameSum += rms - frames[frameIndex];
+                frames[frameIndex] = rms;
+                frameIndex = (frameIndex + 1) % SilenceWindowFrames;
+            }
+
+            if (frameCount == SilenceWindowFrames)
+            {
+                var average = frameSum / SilenceWindowFrames;
+                if (average < bestRms)
+                {
+                    bestRms = average;
+                    bestStart = pos - (SilenceWindowFrames - 1) * FrameSamples;
+                }
+            }
+        }
+
+        if (bestStart < 0) return limit;
+        return Math.Clamp(bestStart + SilenceWindowFrames / 2 * FrameSamples, minCut, limit);
     }
 
     private static float[] ReadSamples(string wavPath)
