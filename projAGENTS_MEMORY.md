@@ -124,13 +124,17 @@
 - APK: `app/build/outputs/apk/debug/app-debug.apk`
 - GigaAM-модель на устройстве: `filesDir/models/gigaam-v3/model.int8.onnx` + `tokens.txt`
 - sherpa-onnx: `app/libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar`
-- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.3.0
-  (asset `ECHOES-1.3.0-debug.apk`, 98 084 485 Б,
-  SHA-256 `D5116F1F2D8B099C68769FDD086B92B0DEDB6E305610E48E19DC0DF8BF07C948`;
-  предыдущий — v1.2.0)
+- Release: https://github.com/mtul-design/echoes---/releases/tag/v1.3.1
+  (asset `ECHOES-1.3.1-debug.apk`, 98 242 156 Б,
+  SHA-256 `77CE2F966BDC9A8448D9C671958290E97296AAEEE851A6C1C646B6CFC4C8644A`;
+  предыдущий — v1.3.0)
+- v1.3.1 — фикс обновления: `UpdateInstaller` качает APK в `cache/updates`,
+  проверяет размер, SHA-256 из GitHub, имя пакета, версию и подпись, затем
+  отдаёт файл системному установщику через FileProvider. Нужен
+  `REQUEST_INSTALL_PACKAGES`; браузер для обновления больше не используется.
 - v1.3.0 — релиз нового дизайна: анимированное пламя внизу, слоистый фон,
   оттенки палитр, 4 вкладки настроек со свайпом и превью анимации,
-  автосохранение саммари/«Главного». Ветка `feat/android-mvp`, тег `v1.3.0`.
+  автосохранение саммари/«Главного». Ветка `feat/android-mvp`.
 - Room schema: `app/schemas/com.echoes.app.core.data.db.EchoesDatabase/1.json`, `2.json`
 - Third-party: `docs/third-party.md`
 
