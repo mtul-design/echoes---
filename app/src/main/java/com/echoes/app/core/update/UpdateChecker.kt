@@ -16,6 +16,8 @@ data class UpdateInfo(
     val version: String,
     val apkUrl: String?,
     val pageUrl: String,
+    val apkSize: Long? = null,
+    val apkDigest: String? = null,
 )
 
 sealed interface UpdateState {
@@ -66,17 +68,25 @@ class UpdateChecker(
 
             val assets = root.optJSONArray("assets")
             var apkUrl: String? = null
+            var apkSize: Long? = null
+            var apkDigest: String? = null
             if (assets != null) {
                 for (index in 0 until assets.length()) {
                     val asset = assets.optJSONObject(index) ?: continue
                     val name = asset.optString("name").lowercase()
                     if (name.endsWith(".apk")) {
                         apkUrl = asset.optString("browser_download_url").ifBlank { null }
+                        apkSize = asset.optLong("size", 0L).takeIf { it > 0L }
+                        apkDigest = asset.optString("digest")
+                            .trim()
+                            .substringAfter(':')
+                            .takeIf { it.isNotBlank() }
+                            ?.lowercase()
                         break
                     }
                 }
             }
-            UpdateState.Available(UpdateInfo(tag, apkUrl, pageUrl))
+            UpdateState.Available(UpdateInfo(tag, apkUrl, pageUrl, apkSize, apkDigest))
         } catch (error: Throwable) {
             UpdateState.Error(error.message?.takeIf { it.isNotBlank() } ?: "Не удалось проверить")
         } finally {

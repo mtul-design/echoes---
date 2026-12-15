@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +45,8 @@ import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.SessionSummary
 import com.echoes.app.core.update.UpdateChecker
+import com.echoes.app.core.update.UpdateInstallState
+import com.echoes.app.core.update.UpdateInstaller
 import com.echoes.app.core.update.UpdateState
 import com.echoes.app.ui.components.EchoesBackground
 import com.echoes.app.ui.components.GlassIconButton
@@ -60,6 +61,7 @@ fun HomeScreen(
     settingsRepository: SettingsRepository,
     recordingController: RecordingController,
     updateChecker: UpdateChecker,
+    updateInstaller: UpdateInstaller,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onOpenSession: (String) -> Unit,
@@ -74,10 +76,10 @@ fun HomeScreen(
     val recordingElapsed by recordingController.elapsedMs.collectAsStateWithLifecycle()
     val recordingPreparing by recordingController.preparing.collectAsStateWithLifecycle()
     val updateState by updateChecker.state.collectAsStateWithLifecycle()
+    val installState by updateInstaller.state.collectAsStateWithLifecycle()
     val showRecordingBanner = recordingPreparing ||
         recordingState is RecordingState.Recording ||
         recordingState is RecordingState.Paused
-    val context = LocalContext.current
 
     Box(Modifier.fillMaxSize()) {
         EchoesBackground(Modifier.fillMaxSize())
@@ -153,17 +155,26 @@ fun HomeScreen(
             }
 
             (updateState as? UpdateState.Available)?.let { update ->
+                val downloading = (installState as? UpdateInstallState.Downloading)
+                    ?.takeIf { it.version == update.info.version }
+                val failed = installState as? UpdateInstallState.Failed
+                val failureForThis = failed?.takeIf { it.version == update.info.version }
+                val title = when {
+                    downloading != null -> stringResource(
+                        R.string.update_downloading,
+                        downloading.percent,
+                    )
+                    failureForThis != null -> stringResource(R.string.update_download_failed)
+                    else -> stringResource(R.string.update_banner, update.info.version)
+                }
+                val action = when {
+                    downloading != null -> ""
+                    failureForThis != null -> stringResource(R.string.update_retry)
+                    else -> stringResource(R.string.update_open)
+                }
                 GlassSurface(
                     onClick = {
-                        val url = update.info.apkUrl ?: update.info.pageUrl
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(url),
-                                ),
-                            )
-                        }
+                        if (downloading == null) updateInstaller.install(update.info)
                     },
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
@@ -175,21 +186,27 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Rounded.SystemUpdate,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = if (failureForThis != null) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.update_banner, update.info.version),
+                            text = title,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = stringResource(R.string.update_open),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        if (action.isNotEmpty()) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = action,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }

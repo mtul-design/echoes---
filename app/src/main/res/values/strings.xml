@@ -136,6 +136,9 @@
     <string name="update_error">Не удалось проверить обновления</string>
     <string name="update_open">Скачать</string>
     <string name="update_banner">Обновление %1$s</string>
+    <string name="update_downloading">Скачиваем обновление… %1$d%%</string>
+    <string name="update_download_failed">Не удалось скачать обновление</string>
+    <string name="update_retry">Повторить</string>
     <string name="prompts_section">Промты</string>
     <string name="prompt_summary">Саммари</string>
     <string name="prompt_highlights">Главное</string>

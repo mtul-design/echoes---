@@ -44,6 +44,7 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 settingsRepository = container.settingsRepository,
                 recordingController = container.recordingController,
                 updateChecker = container.updateChecker,
+                updateInstaller = container.updateInstaller,
                 onHistory = { navController.navigate(Routes.HISTORY) },
                 onSettings = { navController.navigate(Routes.SETTINGS) },
                 onOpenSession = { navController.navigate(Routes.detail(it)) },
@@ -88,6 +89,7 @@ fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
                 speechModelsRepository = container.aiClient,
                 modelManager = container.sttModelManager,
                 updateChecker = container.updateChecker,
+                updateInstaller = container.updateInstaller,
                 onBack = { navController.popBackStack() },
                 onOpenTrash = { navController.navigate(Routes.TRASH) },
             )

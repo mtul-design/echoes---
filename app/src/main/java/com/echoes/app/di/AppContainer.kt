@@ -14,6 +14,7 @@ import com.echoes.app.core.data.db.EchoesDatabase
 import com.echoes.app.core.data.settings.echoesSettingsDataStore
 import com.echoes.app.core.transcription.local.SttModelManager
 import com.echoes.app.core.update.UpdateChecker
+import com.echoes.app.core.update.UpdateInstaller
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +46,7 @@ class AppContainer(context: Context) {
     val sttClient: SttClient = SttClient(speechSettingsRepository)
     val sttModelManager: SttModelManager = SttModelManager(appContext, appScope)
     val updateChecker: UpdateChecker = UpdateChecker(appScope)
+    val updateInstaller: UpdateInstaller = UpdateInstaller(appContext, appScope)
     val recordingController: RecordingController = RecordingController(
         context = appContext,
         sessionRepository = sessionRepository,

@@ -89,6 +89,8 @@ import com.echoes.app.core.transcription.local.LocalModels
 import com.echoes.app.core.transcription.local.SttModelManager
 import com.echoes.app.core.transcription.local.SttModelState
 import com.echoes.app.core.update.UpdateChecker
+import com.echoes.app.core.update.UpdateInstallState
+import com.echoes.app.core.update.UpdateInstaller
 import com.echoes.app.core.update.UpdateState
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
@@ -117,6 +119,7 @@ fun SettingsScreen(
     speechModelsRepository: AiModelsRepository,
     modelManager: SttModelManager,
     updateChecker: UpdateChecker,
+    updateInstaller: UpdateInstaller,
     onBack: () -> Unit,
     onOpenTrash: () -> Unit,
 ) {
@@ -133,6 +136,7 @@ fun SettingsScreen(
     val aiSettings by viewModel.ai.collectAsStateWithLifecycle()
     val speechSettings by viewModel.speech.collectAsStateWithLifecycle()
     val updateState by updateChecker.state.collectAsStateWithLifecycle()
+    val installState by updateInstaller.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -464,27 +468,38 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.weight(1f))
                         when (val current = updateState) {
-                            is UpdateState.Available -> TextButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            android.content.Intent(
-                                                android.content.Intent.ACTION_VIEW,
-                                                android.net.Uri.parse(
-                                                    current.info.apkUrl ?: current.info.pageUrl,
-                                                ),
-                                            ),
-                                        )
-                                    }
-                                },
-                            ) {
-                                Text(
-                                    stringResource(
-                                        R.string.update_available,
-                                        current.info.version,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                            is UpdateState.Available -> {
+                                val downloading = (installState as? UpdateInstallState.Downloading)
+                                    ?.takeIf { it.version == current.info.version }
+                                val failed = (installState as? UpdateInstallState.Failed)
+                                    ?.takeIf { it.version == current.info.version }
+                                TextButton(
+                                    onClick = {
+                                        if (downloading == null) {
+                                            updateInstaller.install(current.info)
+                                        }
+                                    },
+                                    enabled = downloading == null,
+                                ) {
+                                    Text(
+                                        when {
+                                            downloading != null -> stringResource(
+                                                R.string.update_downloading,
+                                                downloading.percent,
+                                            )
+                                            failed != null -> stringResource(R.string.update_retry)
+                                            else -> stringResource(
+                                                R.string.update_available,
+                                                current.info.version,
+                                            )
+                                        },
+                                        color = if (downloading != null) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                    )
+                                }
                             }
 
                             UpdateState.UpToDate -> Text(
