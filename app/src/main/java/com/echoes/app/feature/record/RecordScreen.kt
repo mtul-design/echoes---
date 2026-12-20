@@ -12,20 +12,29 @@ import android.provider.Settings as AndroidSettings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -37,11 +46,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
@@ -50,13 +54,13 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -66,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -73,14 +78,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -100,6 +112,7 @@ import com.echoes.app.core.transcription.local.LocalModels
 import com.echoes.app.di.AppContainer
 import com.echoes.app.ui.components.AuraStageBackground
 import com.echoes.app.ui.components.DotMatrixText
+import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EchoGhostButton
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.EchoesBackground
@@ -114,9 +127,9 @@ import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralWords
 import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.wordCount
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -240,7 +253,7 @@ fun RecordScreen(
                     )
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                         EmptyState(
                             icon = Icons.Rounded.Mic,
                             title = stringResource(R.string.permission_title),
@@ -267,7 +280,7 @@ fun RecordScreen(
         return
     }
 
-    val fullText = segments.joinToString(" ") { it.text }
+    val fullText = remember(segments) { segments.joinToString(" ") { it.text } }
     val hasText = fullText.isNotBlank() || partial.isNotBlank()
     val isPaused = state is RecordingState.Paused
     val isRecording = state is RecordingState.Recording
@@ -296,291 +309,300 @@ fun RecordScreen(
 
     Box(Modifier.fillMaxSize()) {
         AuraStageBackground(Modifier.fillMaxSize())
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 16.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlassIconButton(
-                    icon = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.minimize),
-                    onClick = onMinimize,
-                    stage = true,
-                )
-                Column(
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
+            val scale = LocalDensity.current.fontScale
+            val short = maxHeight < 500.dp
+            val stack = maxWidth < 320.dp * scale
+            val small = short || maxHeight < 650.dp || scale > 1.4f
+            Column(Modifier.fillMaxSize()) {
+                RecordingBody(
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    DotMatrixText(
-                        text = formatDuration(elapsed),
-                        height = 52.dp,
-                        color = Color.White,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        isPaused || isFinished -> Color(0x80FFFFFF)
-                                        state is RecordingState.Error -> colors.warn
-                                        else -> colors.yellow
-                                    },
-                                ),
-                        )
-                        Text(
-                            text = statusText.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            letterSpacing = 1.8.sp,
-                            color = Color(0xB8FFFFFF),
-                        )
-                        if (canControl || preparing) {
-                            Text(
-                                text = stringResource(R.string.record_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xCCFFFFFF),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(Color(0x14FFFFFF))
-                                    .border(1.dp, Color(0x38FFFFFF), CircleShape)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
-                }
-                if (canControl) {
-                    GlassIconButton(
-                        icon = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.history_more),
-                        onClick = { menuOpen = true },
-                        stage = true,
-                    )
-                } else {
-                    Spacer(Modifier.width(44.dp))
-                }
-            }
-            if (cloudTranscription) {
-                Text(
-                    text = stringResource(R.string.record_cloud_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.yellow,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                )
-            }
-            if (preparing) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(132.dp)
-                    .padding(top = 16.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0x8008070C))
-                    .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp)),
-            ) {
-                Waveform(
-                    level = level,
-                    active = isRecording,
-                    viz = settings.viz,
-                    waveColors = listOf(Color.White, colors.recB, colors.recC),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0x8C08070C))
-                    .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            ) {
-                if (showPreview) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        val preview = buildAnnotatedString {
-                            if (fullText.isNotBlank()) append(fullText.takeLast(2_000))
-                            if (partial.isNotBlank()) {
-                                if (fullText.isNotBlank()) append(' ')
-                                withStyle(SpanStyle(color = Color(0x99FFFFFF))) {
-                                    append(partial)
-                                }
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .heightIn(max = 240.dp)
-                                .fadeEdges()
-                                .clickable { textExpanded = true },
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .verticalScroll(previewScroll)
-                                    .padding(vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = preview,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = Color(0xF0FFFFFF),
-                                )
-                                if (isRecording && settings.liveText) {
-                                    ShimmerBricks(
-                                        modifier = Modifier
-                                            .padding(top = 12.dp)
-                                            .width(140.dp),
-                                        lines = listOf(1f),
-                                        brickHeight = 12.dp,
-                                    )
-                                }
-                            }
-                        }
+                    header = {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { textExpanded = true }
-                                .padding(top = 6.dp, bottom = 2.dp),
-                            horizontalArrangement = Arrangement.End,
+                                .padding(top = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            GlassIconButton(
+                                icon = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.minimize),
+                                onClick = onMinimize,
+                                stage = true,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                DotMatrixText(
+                                    text = formatDuration(elapsed),
+                                    height = if (short) 32.dp else if (small) 42.dp else 52.dp,
+                                    color = Color.White,
+                                )
+                                FlowRow(
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(top = if (short) 2.dp else 8.dp),
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isPaused || isFinished -> Color(0x80FFFFFF)
+                                                    state is RecordingState.Error -> colors.warn
+                                                    else -> colors.yellow
+                                                },
+                                            ),
+                                    )
+                                    Text(
+                                        text = statusText.uppercase(),
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        letterSpacing = 1.8.sp,
+                                        color = Color(0xB8FFFFFF),
+                                    )
+                                    if (canControl || preparing) {
+                                        Text(
+                                            text = stringResource(R.string.record_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xCCFFFFFF),
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(Color(0x14FFFFFF))
+                                                .border(1.dp, Color(0x38FFFFFF), CircleShape)
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (canControl) {
+                                GlassIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = stringResource(R.string.history_more),
+                                    onClick = { menuOpen = true },
+                                    stage = true,
+                                )
+                            } else {
+                                Spacer(Modifier.width(48.dp))
+                            }
+                        }
+                        if (cloudTranscription) {
                             Text(
-                                text = stringResource(R.string.record_full_text),
+                                text = stringResource(R.string.record_cloud_hint),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.yellow,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInFull,
-                                contentDescription = null,
-                                tint = colors.yellow,
-                                modifier = Modifier.size(14.dp),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
                             )
                         }
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        if (!preparing && !isPaused) {
-                            ListeningPulse(color = colors.yellow)
-                            Spacer(Modifier.height(13.dp))
-                        }
-                        Text(
-                            text = if (preparing) {
-                                stringResource(R.string.record_preparing)
-                            } else if (isPaused) {
-                                stringResource(R.string.record_paused_empty)
-                            } else if ((!settings.liveText || !localLive) && isRecording) {
-                                stringResource(R.string.record_live_off)
-                            } else {
-                                stringResource(R.string.record_listening)
-                            },
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = if (preparing) {
-                                val progress = modelState
-                                if (progress?.downloading == true) {
-                                    stringResource(
-                                        R.string.stt_download_progress,
-                                        (progress.progress * 100).roundToInt(),
-                                    )
-                                } else {
-                                    stringResource(R.string.preparing_recording)
-                                }
-                            } else if (isPaused) {
-                                stringResource(R.string.record_paused_hint)
-                            } else if ((!settings.liveText || !localLive) && isRecording) {
-                                stringResource(R.string.record_live_off_hint)
-                            } else {
-                                stringResource(R.string.record_listening_hint)
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                            color = Color(0xADFFFFFF),
-                            textAlign = TextAlign.Center,
-                        )
-                        if (isRecording && !isPaused && settings.liveText && localLive) {
-                            Spacer(Modifier.height(22.dp))
-                            ShimmerBricks(
-                                modifier = Modifier.width(240.dp),
-                                lines = listOf(1f, 0.78f, 0.46f),
+                        if (preparing) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
                             )
                         }
-                    }
-                }
-            }
 
-            latestError?.let { message ->
-                GlassSurface(
-                    shape = RoundedCornerShape(22.dp),
-                    contentPadding = PaddingValues(13.dp),
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (short) 54.dp else if (small) 92.dp else 132.dp)
+                                .padding(top = if (small) 8.dp else 16.dp)
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(Color(0x8008070C))
+                                .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp)),
+                        ) {
+                            Waveform(
+                                level = level,
+                                active = isRecording,
+                                viz = settings.viz,
+                                waveColors = listOf(Color.White, colors.recB, colors.recC),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    },
+                    preview = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(Color(0x8C08070C))
+                                .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            if (showPreview) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.Top,
+                                ) {
+                                    val preview = buildAnnotatedString {
+                                        if (fullText.isNotBlank()) append(fullText.takeLast(2_000))
+                                        if (partial.isNotBlank()) {
+                                            if (fullText.isNotBlank()) append(' ')
+                                            withStyle(SpanStyle(color = Color(0x99FFFFFF))) {
+                                                append(partial)
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f)
+                                            .clickable { textExpanded = true },
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .verticalScroll(previewScroll)
+                                                .padding(vertical = 4.dp),
+                                        ) {
+                                            Text(
+                                                text = preview,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = Color(0xF0FFFFFF),
+                                            )
+                                            if (isRecording && settings.liveText) {
+                                                ShimmerBricks(
+                                                    modifier = Modifier
+                                                        .padding(top = 12.dp)
+                                                        .width(140.dp),
+                                                    lines = listOf(1f),
+                                                    brickHeight = 12.dp,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(role = Role.Button) { textExpanded = true }
+                                            .heightIn(min = 48.dp)
+                                            .padding(top = 6.dp, bottom = 2.dp),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.record_full_text),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.yellow,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.OpenInFull,
+                                            contentDescription = null,
+                                            tint = colors.yellow,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState()),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    if (isRecording && !preparing) {
+                                        ListeningPulse(color = colors.yellow)
+                                        Spacer(Modifier.height(13.dp))
+                                    }
+                                    Text(
+                                        text = if (preparing) {
+                                            stringResource(R.string.record_preparing)
+                                        } else if (isPaused) {
+                                            stringResource(R.string.record_paused_empty)
+                                        } else if ((!settings.liveText || !localLive) && isRecording) {
+                                            stringResource(R.string.record_live_off)
+                                        } else {
+                                            stringResource(R.string.record_listening)
+                                        },
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = if (preparing) {
+                                            val progress = modelState
+                                            if (progress?.downloading == true) {
+                                                stringResource(
+                                                    R.string.stt_download_progress,
+                                                    (progress.progress * 100).roundToInt(),
+                                                )
+                                            } else {
+                                                stringResource(R.string.preparing_recording)
+                                            }
+                                        } else if (isPaused) {
+                                            stringResource(R.string.record_paused_hint)
+                                        } else if ((!settings.liveText || !localLive) && isRecording) {
+                                            stringResource(R.string.record_live_off_hint)
+                                        } else {
+                                            stringResource(R.string.record_listening_hint)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                        color = Color(0xADFFFFFF),
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    if (isRecording && !isPaused && settings.liveText && localLive) {
+                                        Spacer(Modifier.height(22.dp))
+                                        ShimmerBricks(
+                                            modifier = Modifier.width(240.dp),
+                                            lines = listOf(1f, 0.78f, 0.46f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    footer = {
+                        latestError?.let { message ->
+                            GlassSurface(
+                                shape = RoundedCornerShape(22.dp),
+                                contentPadding = PaddingValues(13.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp, bottom = 10.dp),
+                            ) {
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.warn,
+                                )
+                            }
+                        }
+                    },
+                )
+                FlowRow(
+                    maxItemsInEachRow = if (stack) 1 else 2,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 10.dp),
+                        .padding(top = 8.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.warn,
+                    EchoGhostButton(
+                        text = stringResource(if (isPaused) R.string.continue_recording else R.string.record_paused),
+                        onClick = { if (isPaused) controller.resume() else controller.pause() },
+                        modifier = Modifier.weight(1f),
+                        enabled = canControl,
+                        leadingIcon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                        stage = true,
+                    )
+                    EchoPrimaryButton(
+                        text = stringResource(R.string.record_finish_action),
+                        onClick = controller::requestFinish,
+                        modifier = Modifier.weight(1f),
+                        enabled = canControl,
+                        leadingIcon = Icons.Rounded.Stop,
+                        stage = true,
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                EchoGhostButton(
-                    text = if (isPaused) "Продолжить" else "Пауза",
-                    onClick = { if (isPaused) controller.resume() else controller.pause() },
-                    modifier = Modifier.weight(1f),
-                    enabled = canControl,
-                    leadingIcon = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                    stage = true,
-                )
-                EchoPrimaryButton(
-                    text = "Завершить",
-                    onClick = controller::requestFinish,
-                    modifier = Modifier.weight(1f),
-                    enabled = canControl,
-                    leadingIcon = Icons.Rounded.Stop,
-                    stage = true,
-                )
             }
         }
     }
@@ -594,6 +616,7 @@ fun RecordScreen(
             }
         }
         ModalBottomSheet(
+            modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
             onDismissRequest = { textExpanded = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -609,10 +632,10 @@ fun RecordScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.detail_transcript),
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.weight(1f))
                     TextButton(onClick = { textExpanded = false }) {
                         Text(stringResource(R.string.minimize))
                     }
@@ -662,6 +685,7 @@ fun RecordScreen(
 
     if (menuOpen) {
         ModalBottomSheet(
+            modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
             onDismissRequest = { menuOpen = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -669,6 +693,7 @@ fun RecordScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 20.dp),
             ) {
@@ -709,10 +734,10 @@ fun RecordScreen(
     }
 
     if (deleteConfirm) {
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { deleteConfirm = false },
             title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_text)) },
+            text = { Text(stringResource(R.string.discard_warning)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -738,7 +763,7 @@ fun RecordScreen(
     }
 
     cloudError?.let { message ->
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = {
                 cloudError = null
                 onDone()
@@ -801,6 +826,36 @@ fun RecordScreen(
     }
 }
 
+/** Give the preview the exact remaining height, with a scrollable fallback for short windows. */
+@Composable
+private fun RecordingBody(
+    modifier: Modifier,
+    header: @Composable ColumnScope.() -> Unit,
+    preview: @Composable () -> Unit,
+    footer: @Composable () -> Unit,
+) {
+    Layout(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        content = {
+            Column(content = header)
+            Box(propagateMinConstraints = true) { preview() }
+            Box { footer() }
+        },
+    ) { children, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val top = children[0].measure(loose)
+        val bottom = children[2].measure(loose)
+        val free = constraints.minHeight - top.height - bottom.height
+        val height = maxOf(144.dp.roundToPx(), free)
+        val body = children[1].measure(loose.copy(minHeight = height, maxHeight = height))
+        layout(constraints.maxWidth, top.height + body.height + bottom.height) {
+            top.placeRelative(0, 0)
+            body.placeRelative(0, top.height)
+            bottom.placeRelative(0, top.height + body.height)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FinishSheet(
@@ -814,11 +869,18 @@ private fun FinishSheet(
     onOverwrite: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val busy by rememberUpdatedState(transcribing)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !busy },
+    )
+    var confirmOverwrite by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val words = wordCount(segmentsText)
     val previewScroll = rememberScrollState()
 
     ModalBottomSheet(
+
+        modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
         onDismissRequest = { if (!transcribing) onContinue() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -826,7 +888,8 @@ private fun FinishSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 18.dp),
         ) {
@@ -836,7 +899,11 @@ private fun FinishSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.15f) 1 else 2,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 FinishMetric(
                     value = formatDuration(durationMs),
                     label = stringResource(R.string.finish_duration),
@@ -905,12 +972,21 @@ private fun FinishSheet(
             }
             Spacer(Modifier.height(8.dp))
             EchoGhostButton(
-                text = stringResource(R.string.overwrite),
-                onClick = onOverwrite,
+                text = stringResource(R.string.continue_recording),
+                onClick = onContinue,
+                enabled = !transcribing,
                 modifier = Modifier.fillMaxWidth(),
             )
             TextButton(
-                onClick = onDelete,
+                onClick = { confirmOverwrite = true },
+                enabled = !transcribing,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.overwrite))
+            }
+            TextButton(
+                onClick = { confirmOverwrite = false },
+                enabled = !transcribing,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -919,6 +995,27 @@ private fun FinishSheet(
                 )
             }
         }
+    }
+
+    confirmOverwrite?.let { overwrite ->
+        val action = stringResource(if (overwrite) R.string.overwrite else R.string.delete_recording)
+        EchoDialog(
+            onDismissRequest = { confirmOverwrite = null },
+            title = { Text(action) },
+            text = { Text(stringResource(R.string.discard_warning)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !transcribing,
+                    onClick = {
+                        confirmOverwrite = null
+                        if (overwrite) onOverwrite() else onDelete()
+                    },
+                ) { Text(action, color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmOverwrite = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 
@@ -956,21 +1053,6 @@ private fun ListeningPulse(color: Color) {
     }
 }
 
-private fun Modifier.fadeEdges(): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Black.copy(alpha = 0f),
-                0.10f to Color.Black,
-                0.82f to Color.Black,
-                1f to Color.Black.copy(alpha = 0f),
-            ),
-            blendMode = BlendMode.DstIn,
-        )
-    }
-
 @Composable
 private fun FinishMetric(
     value: String,
@@ -986,15 +1068,11 @@ private fun FinishMetric(
             text = value,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

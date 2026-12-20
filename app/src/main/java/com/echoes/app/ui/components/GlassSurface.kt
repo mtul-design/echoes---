@@ -3,9 +3,11 @@ package com.echoes.app.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -25,7 +27,7 @@ fun GlassSurface(
 ) {
     val colors = LocalEchoesColors.current
     val clickable = if (onClick != null) {
-        Modifier.clickable(role = Role.Button, onClick = onClick)
+        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
     } else {
         Modifier
     }
@@ -37,6 +39,7 @@ fun GlassSurface(
             .border(1.dp, colors.line, shape)
             .then(clickable)
             .padding(contentPadding),
+        verticalArrangement = Arrangement.Center,
         content = content,
     )
 }

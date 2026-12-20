@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,7 +41,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,9 +48,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -72,6 +74,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +104,7 @@ import com.echoes.app.core.update.UpdateInstallState
 import com.echoes.app.core.update.UpdateInstaller
 import com.echoes.app.core.update.UpdateState
 import com.echoes.app.ui.components.AuraSettingsCard
+import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.EchoSwitch
 import com.echoes.app.ui.components.GlassIconButton
@@ -117,11 +123,11 @@ import com.echoes.app.ui.components.Waveform
 import com.echoes.app.ui.pluralRecords
 import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.theme.toUiPalette
+import java.io.File
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import kotlin.math.roundToInt
 
 private enum class SettingsTab {
     LOOK,
@@ -363,7 +369,7 @@ fun SettingsScreen(
                                 subtitle = stringResource(R.string.settings_mode_sub),
                                 trailing = {
                                     SettingsBadge(
-                                        if (builtIn) "офлайн" else "API",
+                                        if (builtIn) stringResource(R.string.settings_offline) else "API",
                                     )
                                 },
                             )
@@ -432,8 +438,6 @@ fun SettingsScreen(
                                 fontSize = 22.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 letterSpacing = (-0.5).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Row(
                                 modifier = Modifier
@@ -445,16 +449,14 @@ fun SettingsScreen(
                                     text = if (apiMode) {
                                         speechConn?.model ?: stringResource(R.string.settings_model_api_hint)
                                     } else {
-                                        "${localModel.approxMb} МБ · " + if (localModel.livePreview) {
-                                            "живой текст"
+                                        stringResource(R.string.model_size, localModel.approxMb) + " · " + if (localModel.livePreview) {
+                                            stringResource(R.string.model_live)
                                         } else {
-                                            "без живого текста"
+                                            stringResource(R.string.model_no_live)
                                         }
                                     },
                                     color = Color(0xADFFFFFF),
                                     fontSize = 10.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
                                 SettingsMeta(
@@ -501,6 +503,7 @@ fun SettingsScreen(
                                 Spacer(Modifier.width(10.dp))
                                 SettingsMeta(stringResource(R.string.settings_mic_live))
                             }
+                            val micLabel = stringResource(R.string.settings_mic_title)
                             Slider(
                                 value = settings.micGain,
                                 onValueChange = viewModel::setMicGain,
@@ -511,7 +514,7 @@ fun SettingsScreen(
                                     activeTrackColor = colors.accent,
                                     inactiveTrackColor = colors.line,
                                 ),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().semantics { contentDescription = micLabel },
                             )
                         }
                     }
@@ -523,30 +526,18 @@ fun SettingsScreen(
                         ) {
                             SettingsPillRow(
                                 title = stringResource(R.string.live_text),
-                                trailing = {
-                                    EchoSwitch(
-                                        checked = settings.liveText,
-                                        onCheckedChange = viewModel::setLiveText,
-                                    )
-                                },
+                                checked = settings.liveText,
+                                onCheckedChange = viewModel::setLiveText,
                             )
                             SettingsPillRow(
                                 title = stringResource(R.string.save_audio),
-                                trailing = {
-                                    EchoSwitch(
-                                        checked = settings.saveAudio,
-                                        onCheckedChange = viewModel::setSaveAudio,
-                                    )
-                                },
+                                checked = settings.saveAudio,
+                                onCheckedChange = viewModel::setSaveAudio,
                             )
                             SettingsPillRow(
                                 title = stringResource(R.string.auto_title),
-                                trailing = {
-                                    EchoSwitch(
-                                        checked = settings.autoTitle,
-                                        onCheckedChange = viewModel::setAutoTitle,
-                                    )
-                                },
+                                checked = settings.autoTitle,
+                                onCheckedChange = viewModel::setAutoTitle,
                             )
                             SettingsPillRow(
                                 icon = Icons.Rounded.Language,
@@ -637,9 +628,9 @@ fun SettingsScreen(
                         val mb = kb / 1024.0
                         val gb = mb / 1024.0
                         val (number, unit) = when {
-                            gb >= 1.0 -> "%.1f".format(gb) to "ГБ"
-                            mb >= 1.0 -> "%.0f".format(mb) to "МБ"
-                            else -> maxOf(1, kb.roundToInt()).toString() to "КБ"
+                            gb >= 1.0 -> "%.1f".format(gb) to stringResource(R.string.storage_gb)
+                            mb >= 1.0 -> "%.0f".format(mb) to stringResource(R.string.storage_mb)
+                            else -> maxOf(1, kb.roundToInt()).toString() to stringResource(R.string.storage_kb)
                         }
                         val readyModels = LocalModels.all.count { modelStates[it.id]?.ready == true }
                         AuraSettingsCard {
@@ -845,12 +836,13 @@ fun SettingsScreen(
             hostState = snackbar,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
                 .padding(bottom = 20.dp),
         )
     }
 
     if (clearConfirm) {
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { clearConfirm = false },
             title = { Text(stringResource(R.string.clear_history_title)) },
             text = { Text(stringResource(R.string.clear_history_text)) },
@@ -913,7 +905,8 @@ private fun PromptEditorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button) {
                 text = effective
                 open = true
             }
@@ -945,7 +938,7 @@ private fun PromptEditorRow(
     HorizontalDivider(color = colors.line2)
 
     if (open) {
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { open = false },
             title = { Text(title) },
             text = {
@@ -953,8 +946,8 @@ private fun PromptEditorRow(
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        minLines = 6,
-                        maxLines = 12,
+                        minLines = 3,
+                        maxLines = 8,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
@@ -974,7 +967,7 @@ private fun PromptEditorRow(
                 ) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                Row {
+                FlowRow {
                     TextButton(
                         onClick = {
                             onSave("")
@@ -1024,7 +1017,8 @@ private fun BuiltInModelSection(
                         letterSpacing = (-0.1).sp,
                     )
                     Text(
-                        text = "${model.approxMb} МБ" + if (model.livePreview) " · живой текст" else "",
+                        text = stringResource(R.string.model_size, model.approxMb) +
+                            if (model.livePreview) " · " + stringResource(R.string.model_live) else "",
                         color = colors.muted,
                         fontSize = 10.sp,
                         modifier = Modifier.padding(top = 2.dp),
@@ -1064,23 +1058,27 @@ private fun BuiltInModelSection(
                 }
                 Spacer(Modifier.width(8.dp))
                 when {
-                    model.id == LocalModels.GIGAAM.id || ready -> {
+                    ready -> {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(colors.yellow)
                                 .then(
                                     if (model.id == LocalModels.GIGAAM.id) {
                                         Modifier
                                     } else {
-                                        Modifier.clickable { deleteTarget = model.id }
+                                        Modifier.clickable(role = Role.Button) { deleteTarget = model.id }
                                     },
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Check,
+                                imageVector = if (model.id == LocalModels.GIGAAM.id) {
+                                    Icons.Rounded.Check
+                                } else {
+                                    Icons.Rounded.DeleteOutline
+                                },
                                 contentDescription = if (model.id == LocalModels.GIGAAM.id) {
                                     stringResource(R.string.stt_model_ready)
                                 } else {
@@ -1097,12 +1095,12 @@ private fun BuiltInModelSection(
                     else -> {
                         Box(
                             modifier = Modifier
-                                .height(34.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.verticalGradient(listOf(colors.btnTop, colors.btnBottom)),
                                 )
-                                .clickable { modelManager.startDownload(model) }
+                                .clickable(role = Role.Button) { modelManager.startDownload(model) }
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1130,7 +1128,7 @@ private fun BuiltInModelSection(
 
     deleteTarget?.let { id ->
         val model = LocalModels.byId(id)
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.stt_model_delete_title)) },
             text = { Text(stringResource(R.string.stt_model_delete_text)) },
@@ -1202,8 +1200,9 @@ private fun PaletteGrid(
     selected: Palette,
     onSelected: (Palette) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Palette.entries.chunked(2).forEach { row ->
+    val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Palette.entries.chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { palette ->
                     PaletteCard(
@@ -1213,7 +1212,7 @@ private fun PaletteGrid(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+                if (row.size < columns) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -1232,19 +1231,12 @@ private fun PaletteCard(
     val ringShape = RoundedCornerShape(22.dp)
     Box(
         modifier = modifier
-            .then(
-                if (selected) {
-                    Modifier
-                        .border(2.dp, colors.text, ringShape)
-                        .padding(2.dp)
-                } else {
-                    Modifier
-                },
-            )
+            .border(2.dp, if (selected) colors.text else Color.Transparent, ringShape)
+            .padding(2.dp)
             .height(60.dp)
             .clip(shape)
             .background(Brush.linearGradient(listOf(ui.accent2, ui.accent, ui.accent3)))
-            .clickable(onClick = onClick),
+            .selectable(selected, role = Role.RadioButton, onClick = onClick),
     ) {
         Box(
             Modifier

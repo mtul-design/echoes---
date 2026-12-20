@@ -15,16 +15,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -37,7 +43,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,10 +63,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,10 +85,12 @@ import com.echoes.app.core.audio.RecordingState
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.core.model.SortOrder
 import com.echoes.app.feature.detail.ExportSheet
 import com.echoes.app.ui.components.AuraSurface
 import com.echoes.app.ui.components.DotMatrixText
 import com.echoes.app.ui.components.EchoChip
+import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -123,6 +137,10 @@ fun HistoryScreen(
     val toTrash = stringResource(R.string.to_trash)
     val renameDone = stringResource(R.string.rename_done)
 
+    val scale = LocalDensity.current.fontScale
+    val sortLabel = stringResource(
+        if (state.sort == SortOrder.NEWEST) R.string.sort_newest else R.string.sort_oldest,
+    )
     Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -130,91 +148,93 @@ fun HistoryScreen(
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(154.dp * scale.coerceAtLeast(1f)),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                GlassIconButton(
-                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    onClick = onBack,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.history_title),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp,
-                        fontSize = 20.sp,
-                    ),
-                    color = colors.text,
-                )
-                Spacer(Modifier.weight(1f))
-                if (recordingActive) {
-                    RecordingChip(
-                        elapsedMs = recordingElapsed,
-                        onClick = onReturnToRecording,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                GlassIconButton(
-                    icon = Icons.Rounded.SwapVert,
-                    contentDescription = stringResource(R.string.history_sort),
-                    onClick = viewModel::toggleSort,
-                )
-            }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlassIconButton(
+                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                                onClick = onBack,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.history_title),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.5).sp,
+                                    fontSize = 20.sp,
+                                ),
+                                color = colors.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (recordingActive && scale <= 1.1f) {
+                                RecordingChip(
+                                    elapsedMs = recordingElapsed,
+                                    onClick = onReturnToRecording,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            GlassIconButton(
+                                icon = Icons.Rounded.SwapVert,
+                                contentDescription = stringResource(R.string.history_sort),
+                                onClick = viewModel::toggleSort,
+                                modifier = Modifier.semantics { stateDescription = sortLabel },
+                            )
+                        }
 
-            SearchField(
-                query = state.query,
-                onQueryChange = viewModel::setQuery,
-            )
-
-            if (state.items.isNotEmpty()) {
-                val totalMs = state.items.sumOf { it.durationMs }
-                EchoChip(
-                    text = "${state.items.size} ${pluralRecords(state.items.size)} · ${formatDuration(totalMs)}",
-                    dot = true,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-
-            if (state.items.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (state.query.isBlank()) {
-                        EmptyState(
-                            icon = Icons.Rounded.Mic,
-                            title = stringResource(R.string.history_empty_title),
-                            subtitle = stringResource(R.string.history_empty_subtitle),
-                            actionLabel = stringResource(R.string.history_start),
-                            onAction = onBack,
-                        )
-                    } else {
-                        EmptyState(
-                            icon = Icons.Rounded.Search,
-                            title = stringResource(R.string.empty_search),
-                            subtitle = stringResource(R.string.empty_search_hint),
-                            actionLabel = stringResource(R.string.clear_search),
-                            onAction = { viewModel.setQuery("") },
+                        SearchField(
+                            query = state.query,
+                            onQueryChange = viewModel::setQuery,
                         )
                     }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 8.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+                if (recordingActive && scale > 1.1f) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row {
+                            RecordingChip(elapsedMs = recordingElapsed, onClick = onReturnToRecording)
+                        }
+                    }
+                }
+                if (state.items.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        if (state.query.isBlank()) {
+                            EmptyState(
+                                icon = Icons.Rounded.Mic,
+                                title = stringResource(R.string.history_empty_title),
+                                subtitle = stringResource(R.string.history_empty_subtitle),
+                                actionLabel = stringResource(R.string.history_start),
+                                onAction = onBack,
+                            )
+                        } else {
+                            EmptyState(
+                                icon = Icons.Rounded.Search,
+                                title = stringResource(R.string.empty_search),
+                                subtitle = stringResource(R.string.empty_search_hint),
+                                actionLabel = stringResource(R.string.clear_search),
+                                onAction = { viewModel.setQuery("") },
+                            )
+                        }
+                    }
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row {
+                            EchoChip(
+                                text = "${state.items.size} ${pluralRecords(state.items.size)} · ${formatDuration(state.items.sumOf { it.durationMs })}",
+                                dot = true,
+                            )
+                        }
+                    }
                     items(state.items, key = { it.id }) { session ->
                         HistoryCard(
                             session = session,
@@ -229,13 +249,15 @@ fun HistoryScreen(
 
     more?.let { session ->
         ModalBottomSheet(
+            modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
             onDismissRequest = { more = null },
-            sheetState = rememberModalBottomSheetState(),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 20.dp),
             ) {
@@ -292,7 +314,7 @@ fun HistoryScreen(
     }
 
     renameTarget?.let { session ->
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(stringResource(R.string.rename_title)) },
             text = {
@@ -305,6 +327,7 @@ fun HistoryScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = renameText.isNotBlank(),
                     onClick = {
                         viewModel.rename(session.id, renameText)
                         Toast.makeText(context, renameDone, Toast.LENGTH_SHORT).show()
@@ -321,7 +344,7 @@ fun HistoryScreen(
     }
 
     deleteTarget?.let { session ->
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(stringResource(R.string.delete_title)) },
             text = { Text(stringResource(R.string.delete_text)) },
@@ -355,13 +378,15 @@ private fun SearchField(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalEchoesColors.current
+    val focus = LocalFocusManager.current
+    val hint = stringResource(R.string.history_search)
     GlassSurface(
         shape = CircleShape,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.heightIn(min = 46.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -375,15 +400,19 @@ private fun SearchField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.text),
                 cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = hint }
                     .padding(vertical = 12.dp),
                 decorationBox = { innerTextField ->
                     if (query.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.history_search),
+                            text = hint,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.dim,
                         )
@@ -394,7 +423,7 @@ private fun SearchField(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = { onQueryChange("") },
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -420,7 +449,7 @@ private fun HistoryCard(
         kind = kind,
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
-        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 13.dp, end = 5.dp, top = 5.dp, bottom = 12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 104.dp),
@@ -443,11 +472,11 @@ private fun HistoryCard(
                     lineHeight = 18.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(top = 8.dp),
                 )
                 Box(
                     modifier = Modifier
-                        .size(26.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onMore),
                     contentAlignment = Alignment.Center,
@@ -456,31 +485,25 @@ private fun HistoryCard(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = stringResource(R.string.history_more),
                         tint = style.title.copy(alpha = 0.75f),
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                verticalAlignment = Alignment.Bottom,
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = formatDate(session.createdAt),
                     color = style.day,
-                    fontSize = 9.5.sp,
-                    lineHeight = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
                 )
-                Spacer(Modifier.width(6.dp))
                 DotMatrixText(
                     text = formatDuration(session.durationMs),
                     height = 16.dp,
                     color = style.ink,
+                    modifier = Modifier.align(Alignment.End),
                 )
             }
         }

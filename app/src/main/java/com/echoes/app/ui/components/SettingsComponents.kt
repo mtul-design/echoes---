@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -113,6 +115,7 @@ fun SettingsCardHeader(
                 text = title,
                 color = if (onAura) Color.White else colors.text,
                 fontSize = 13.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.1).sp,
             )
@@ -120,6 +123,7 @@ fun SettingsCardHeader(
                 text = subtitle,
                 color = if (onAura) Color(0xA3FFFFFF) else colors.muted,
                 fontSize = 10.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -142,6 +146,7 @@ fun SettingsBadge(
         text = text,
         color = if (onAura) Color(0xD1FFFFFF) else colors.muted,
         fontSize = 9.5.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.3.sp,
         modifier = Modifier
@@ -176,8 +181,8 @@ fun SettingsStatus(
             text = text,
             color = if (onAura) Color(0xB8FFFFFF) else colors.muted,
             fontSize = 10.sp,
+            lineHeight = 15.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
         )
     }
 }
@@ -189,7 +194,7 @@ fun SettingsMeta(text: String, onAura: Boolean = false) {
         text = text,
         color = if (onAura) Color(0x9EFFFFFF) else colors.muted,
         fontSize = 10.5.sp,
-        maxLines = 1,
+        lineHeight = 16.sp,
     )
 }
 
@@ -228,24 +233,28 @@ fun SettingsPillRow(
     danger: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     showChevron: Boolean = onClick != null,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
 ) {
     val colors = LocalEchoesColors.current
     val shape = CircleShape
     val contentColor = if (danger) colors.danger else colors.text
     val base = Modifier
         .fillMaxWidth()
-        .height(46.dp)
+        .heightIn(min = 48.dp)
         .clip(shape)
         .background(colors.glass2)
         .border(1.dp, colors.line, shape)
         .then(
-            if (onClick != null) {
+            if (checked != null && onCheckedChange != null) {
+                Modifier.toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+            } else if (onClick != null) {
                 Modifier.clickable(role = Role.Button, onClick = onClick)
             } else {
                 Modifier
             },
         )
-        .padding(horizontal = 14.dp)
+        .padding(horizontal = 16.dp, vertical = 5.dp)
     Row(
         modifier = base,
         verticalAlignment = Alignment.CenterVertically,
@@ -263,14 +272,17 @@ fun SettingsPillRow(
             text = title,
             color = contentColor,
             fontSize = 12.5.sp,
+            lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) {
             Spacer(Modifier.width(8.dp))
             trailing()
+        }
+        if (checked != null) {
+            Spacer(Modifier.width(8.dp))
+            EchoSwitch(checked = checked, onCheckedChange = null)
         }
         if (showChevron) {
             Spacer(Modifier.width(4.dp))
@@ -305,6 +317,7 @@ fun SettingsFooter(text: String) {
             text = text.uppercase(),
             color = colors.dim,
             fontSize = 9.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.2.sp,
         )

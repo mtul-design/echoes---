@@ -278,4 +278,19 @@
     <string name="ai_search">Поиск по названию или ID</string>
     <string name="ai_models_capped">Показаны первые 30. Уточните поиск, чтобы найти остальные.</string>
     <string name="ai_models_catalog_hint">Polza отдаёт общий каталог. Доступность зависит от баланса и настроек ключа, поэтому начните с пресета или поиска.</string>
+    <string name="record_finish_action">Завершить</string>
+    <string name="record_return_hint">Вернуться к записи</string>
+    <string name="player_play">Воспроизвести</string>
+    <string name="player_seek">Позиция воспроизведения</string>
+    <string name="sort_newest">Сначала новые</string>
+    <string name="sort_oldest">Сначала старые</string>
+    <string name="discard_warning">Аудио текущей части будет удалено без возможности восстановления.</string>
+    <string name="app_missing">Приложение не найдено</string>
+    <string name="settings_offline">офлайн</string>
+    <string name="model_size">%1$d МБ</string>
+    <string name="model_live">живой текст</string>
+    <string name="model_no_live">без живого текста</string>
+    <string name="storage_gb">ГБ</string>
+    <string name="storage_mb">МБ</string>
+    <string name="storage_kb">КБ</string>
 </resources>

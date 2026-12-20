@@ -64,7 +64,9 @@ fun DotMatrixText(
             .size(width = width, height = height)
             .semantics { contentDescription = value },
     ) {
-        val scale = size.height / DOT_HEIGHT_UNITS
+        val scale = minOf(size.width / units, size.height / DOT_HEIGHT_UNITS)
+        val left = (size.width - units * scale) / 2f
+        val top = (size.height - DOT_HEIGHT_UNITS * scale) / 2f
         val radius = DOT_RADIUS * scale
         var x = 0f
         for (ch in value) {
@@ -84,8 +86,8 @@ fun DotMatrixText(
                             color = color,
                             radius = radius,
                             center = Offset(
-                                x = (x + cx * CELL + CELL / 2f) * scale,
-                                y = (ry * CELL + CELL / 2f) * scale,
+                                x = left + (x + cx * CELL + CELL / 2f) * scale,
+                                y = top + (ry * CELL + CELL / 2f) * scale,
                             ),
                         )
                     }

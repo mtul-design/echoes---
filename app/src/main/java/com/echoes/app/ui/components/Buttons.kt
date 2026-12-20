@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +30,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.echoes.app.ui.theme.LocalEchoesColors
 
@@ -52,7 +56,7 @@ fun EchoPrimaryButton(
     Button(
         onClick = onClick,
         modifier = modifier
-            .height(54.dp)
+            .heightIn(min = 54.dp)
             .graphicsLayer { alpha = if (active) 1f else 0.55f }
             .clip(shape)
             .background(Brush.verticalGradient(listOf(top, bottom))),
@@ -64,13 +68,13 @@ fun EchoPrimaryButton(
             disabledContainerColor = Color.Transparent,
             disabledContentColor = ink.copy(alpha = 0.7f),
         ),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = if (stage) 12.dp else 18.dp, vertical = 7.dp),
     ) {
         if (loading) {
             CircularProgressIndicator(
                 color = ink,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(18.dp).semantics { contentDescription = text },
             )
         } else {
             if (leadingIcon != null) {
@@ -79,6 +83,7 @@ fun EchoPrimaryButton(
             }
             Text(
                 text = text,
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
             )
         }
@@ -102,7 +107,7 @@ fun EchoGhostButton(
     Button(
         onClick = onClick,
         modifier = modifier
-            .height(54.dp)
+            .heightIn(min = 54.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.55f }
             .clip(shape)
             .background(bg),
@@ -115,7 +120,7 @@ fun EchoGhostButton(
             disabledContentColor = ink.copy(alpha = 0.5f),
         ),
         border = BorderStroke(1.dp, borderColor),
-        contentPadding = PaddingValues(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = if (stage) 12.dp else 18.dp, vertical = 7.dp),
     ) {
         if (leadingIcon != null) {
             Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -123,6 +128,7 @@ fun EchoGhostButton(
         }
         Text(
             text = text,
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
         )
     }
@@ -152,7 +158,7 @@ fun GlassIconButton(
     IconButton(
         onClick = onClick,
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(shape)
             .background(bg)
             .border(1.dp, borderColor, shape),
@@ -176,7 +182,7 @@ fun EchoChip(
     val colors = LocalEchoesColors.current
     Row(
         modifier = modifier
-            .height(28.dp)
+            .heightIn(min = 28.dp)
             .clip(shape)
             .background(colors.glass2)
             .border(1.dp, colors.line, shape)
@@ -194,6 +200,7 @@ fun EchoChip(
         }
         Text(
             text = text,
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelSmall,
             color = colors.muted,
         )

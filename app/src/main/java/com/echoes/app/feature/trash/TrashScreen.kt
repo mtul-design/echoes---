@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,13 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.echoes.app.R
 import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.model.SessionSummary
+import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -101,7 +104,7 @@ fun TrashScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth().verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center,
                 ) {
                     EmptyState(
@@ -140,7 +143,7 @@ fun TrashScreen(
     }
 
     purgeTarget?.let { session ->
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { purgeTarget = null },
             title = { Text(stringResource(R.string.delete_forever_title)) },
             text = { Text(stringResource(R.string.delete_forever_text)) },
@@ -184,7 +187,7 @@ private fun TrashRow(
             text = session.title,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         val daysLeft = session.deletedAt?.let { deletedAt ->
@@ -211,11 +214,11 @@ private fun TrashRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 2.dp),
         )
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             TextButton(onClick = onRestore) {
                 Icon(
@@ -226,7 +229,6 @@ private fun TrashRow(
                 Spacer(Modifier.width(5.dp))
                 Text(stringResource(R.string.restore))
             }
-            Spacer(Modifier.weight(1f))
             TextButton(onClick = onPurge) {
                 Icon(
                     imageVector = Icons.Rounded.DeleteForever,

@@ -10,17 +10,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -30,7 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -44,9 +46,9 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,9 +70,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +110,7 @@ import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.transcription.SessionRetranscriber
 import com.echoes.app.ui.components.AuraSurface
+import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
@@ -105,9 +122,9 @@ import com.echoes.app.ui.pluralWords
 import com.echoes.app.ui.theme.AuraKind
 import com.echoes.app.ui.theme.LocalEchoesColors
 import com.echoes.app.ui.wordCount
-import kotlinx.coroutines.delay
 import java.io.File
 import kotlin.math.max
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,10 +188,10 @@ fun DetailScreen(
                 Spacer(Modifier.width(10.dp))
                 Text(
                     text = stringResource(R.string.detail_title),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Spacer(Modifier.weight(1f))
                 if (recordingActive) {
                     RecordingChip(
                         elapsedMs = recordingElapsed,
@@ -200,6 +217,7 @@ fun DetailScreen(
                 }
             } else {
                 val current = session!!
+                val scale = LocalDensity.current.fontScale
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -250,9 +268,9 @@ fun DetailScreen(
                         modifier = Modifier.padding(top = 4.dp),
                     )
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.padding(top = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         StatusBadge(status = current.status)
@@ -335,11 +353,11 @@ fun DetailScreen(
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(46.dp)
+                                        .heightIn(min = 48.dp)
                                         .clip(CircleShape)
                                         .background(colors.glass2)
                                         .border(1.dp, colors.line, CircleShape)
-                                        .clickable(enabled = !busy) {
+                                        .clickable(enabled = !busy, role = Role.Button) {
                                             viewModel.retranscribe(
                                                 onDone = {
                                                     Toast.makeText(context, retranscribeDone, Toast.LENGTH_SHORT).show()
@@ -376,8 +394,6 @@ fun DetailScreen(
                                         },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colors.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             } else {
@@ -385,11 +401,11 @@ fun DetailScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(48.dp)
                                     .clip(CircleShape)
                                     .background(colors.danger.copy(alpha = 0.07f))
                                     .border(1.dp, colors.danger.copy(alpha = 0.28f), CircleShape)
-                                    .clickable(enabled = !retranscribing) { deleteAudioOpen = true },
+                                    .clickable(enabled = !retranscribing, role = Role.Button) { deleteAudioOpen = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -402,7 +418,9 @@ fun DetailScreen(
                         }
                     }
 
-                    Row(
+                    FlowRow(
+                        maxItemsInEachRow = if (scale > 1.15f) 1 else 3,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 14.dp),
@@ -432,18 +450,18 @@ fun DetailScreen(
                         }
                     }
 
-                    Text(
-                        text = if (current.status == SessionStatus.DRAFT_ONLY) {
-                            stringResource(R.string.ai_draft_warning)
-                        } else {
-                            ""
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
+                    if (current.status == SessionStatus.DRAFT_ONLY) {
+                        Text(
+                            text = stringResource(R.string.ai_draft_warning),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
 
-                    Row(
+                    FlowRow(
+                        maxItemsInEachRow = if (scale > 1.3f) 1 else 2,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 6.dp),
@@ -535,7 +553,7 @@ fun DetailScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(24.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
                                             .clickable {
                                                 copyText(context, plain)
@@ -547,13 +565,13 @@ fun DetailScreen(
                                             imageVector = Icons.Rounded.ContentCopy,
                                             contentDescription = stringResource(R.string.copy),
                                             tint = Color(0xCCFFFFFF),
-                                            modifier = Modifier.size(14.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                     Spacer(Modifier.width(4.dp))
                                     Box(
                                         modifier = Modifier
-                                            .size(24.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
                                             .clickable {
                                                 shareText(context, "${current.title} — $title", plain)
@@ -564,7 +582,7 @@ fun DetailScreen(
                                             imageVector = Icons.Rounded.Share,
                                             contentDescription = stringResource(R.string.share),
                                             tint = Color(0xCCFFFFFF),
-                                            modifier = Modifier.size(14.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
@@ -653,10 +671,10 @@ fun DetailScreen(
                         ) {
                             Text(
                                 text = context.getString(R.string.detail_transcript).uppercase(),
+                                modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Spacer(Modifier.weight(1f))
                             Text(
                                 text = "$words ${pluralWords(words)}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -679,7 +697,7 @@ fun DetailScreen(
     }
 
     if (renameOpen && session != null) {
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { renameOpen = false },
             title = { Text(stringResource(R.string.rename_title)) },
             text = {
@@ -692,6 +710,7 @@ fun DetailScreen(
             },
             confirmButton = {
                 TextButton(
+                    enabled = renameText.isNotBlank(),
                     onClick = {
                         viewModel.rename(renameText)
                         renameOpen = false
@@ -707,7 +726,7 @@ fun DetailScreen(
     }
 
     if (deleteOpen) {
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { deleteOpen = false },
             title = { Text(stringResource(R.string.delete_title)) },
             text = { Text(stringResource(R.string.delete_text)) },
@@ -735,7 +754,7 @@ fun DetailScreen(
 
     if (deleteAudioOpen) {
         val removed = stringResource(R.string.audio_removed)
-        AlertDialog(
+        EchoDialog(
             onDismissRequest = { deleteAudioOpen = false },
             title = { Text(stringResource(R.string.delete_audio_title)) },
             text = { Text(stringResource(R.string.delete_audio_text)) },
@@ -839,10 +858,9 @@ private fun ActionButton(
         )
         Text(
             text = label,
+            textAlign = TextAlign.Center,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .padding(top = 4.dp),
@@ -879,7 +897,6 @@ private fun AiButton(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
             )
         }
     }
@@ -915,6 +932,11 @@ private fun AudioPlayer(
     }
 
     val maxDuration = max(1L, durationMs)
+    val seekLabel = stringResource(R.string.player_seek)
+    fun seek(fraction: Float) {
+        positionMs = (fraction.coerceIn(0f, 1f) * maxDuration).toLong()
+        player.seekTo(positionMs)
+    }
     val colors = LocalEchoesColors.current
     GlassSurface(
         shape = RoundedCornerShape(22.dp),
@@ -924,17 +946,17 @@ private fun AudioPlayer(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(Brush.verticalGradient(listOf(colors.btnTop, colors.btnBottom)))
-                    .clickable {
+                    .clickable(role = Role.Button) {
                         if (player.isPlaying) player.pause() else player.play()
                     },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = null,
+                    contentDescription = stringResource(if (playing) R.string.record_paused else R.string.player_play),
                     tint = colors.btnInk,
                     modifier = Modifier.size(20.dp),
                 )
@@ -943,13 +965,32 @@ private fun AudioPlayer(
             Canvas(
                 modifier = Modifier
                     .weight(1f)
-                    .height(28.dp)
+                    .height(48.dp)
+                    .semantics {
+                        contentDescription = seekLabel
+                        stateDescription = formatDuration(positionMs)
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            (positionMs.toFloat() / maxDuration).coerceIn(0f, 1f), 0f..1f,
+                        )
+                        setProgress { seek(it); true }
+                    }
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        val step = when (event.key) {
+                            Key.DirectionLeft -> -5_000L
+                            Key.DirectionRight -> 5_000L
+                            else -> return@onKeyEvent false
+                        }
+                        seek((positionMs + step).toFloat() / maxDuration)
+                        true
+                    }
+                    .focusable()
                     .pointerInput(maxDuration) {
                         detectTapGestures { offset ->
                             val pad = 6.dp.toPx()
                             val usable = (size.width - pad * 2).coerceAtLeast(1f)
                             val fraction = ((offset.x - pad) / usable).coerceIn(0f, 1f)
-                            player.seekTo((fraction * maxDuration).toLong())
+                            seek(fraction)
                         }
                     }
                     .pointerInput(maxDuration) {
@@ -958,7 +999,7 @@ private fun AudioPlayer(
                             val pad = 6.dp.toPx()
                             val usable = (size.width - pad * 2).coerceAtLeast(1f)
                             val fraction = ((change.position.x - pad) / usable).coerceIn(0f, 1f)
-                            player.seekTo((fraction * maxDuration).toLong())
+                            seek(fraction)
                         }
                     },
             ) {
@@ -986,14 +1027,13 @@ private fun AudioPlayer(
                     center = Offset(x, cy),
                 )
             }
-            Text(
-                text = "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.muted,
-                modifier = Modifier.padding(start = 10.dp),
-                maxLines = 1,
-            )
         }
+        Text(
+            text = "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.muted,
+            modifier = Modifier.align(Alignment.End),
+        )
     }
 }
 

@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +20,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -37,8 +41,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,11 +102,14 @@ fun HomeScreen(
         recordingState is RecordingState.Recording ||
         recordingState is RecordingState.Paused
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        val wide = maxWidth >= 600.dp && maxHeight < 520.dp
+        val compact = maxHeight < 670.dp || LocalDensity.current.fontScale > 1.55f
+        val scale = LocalDensity.current.fontScale
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
             Row(
@@ -111,15 +120,15 @@ fun HomeScreen(
             ) {
                 Text(
                     text = stringResource(R.string.app_name),
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.8).sp,
-                        fontSize = 24.sp,
+                        fontSize = if (scale > 1.6f) 19.sp else 24.sp,
                         lineHeight = 24.sp,
                     ),
                     color = colors.text,
                 )
-                Spacer(Modifier.weight(1f))
                 GlassIconButton(
                     icon = Icons.Rounded.History,
                     contentDescription = stringResource(R.string.history),
@@ -151,6 +160,7 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
+                            modifier = Modifier.weight(1f),
                             text = if (recordingPreparing) {
                                 stringResource(R.string.preparing_recording)
                             } else {
@@ -159,7 +169,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.text,
                         )
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.return_to_recording),
                             style = MaterialTheme.typography.labelLarge,
@@ -188,9 +198,7 @@ fun HomeScreen(
                     else -> stringResource(R.string.update_open)
                 }
                 GlassSurface(
-                    onClick = {
-                        if (downloading == null) updateInstaller.install(update.info)
-                    },
+                    onClick = if (downloading == null) ({ updateInstaller.install(update.info) }) else null,
                     shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
                     modifier = Modifier
@@ -207,11 +215,12 @@ fun HomeScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = title,
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.text,
                         )
                         if (action.isNotEmpty()) {
-                            Spacer(Modifier.weight(1f))
+                            Spacer(Modifier.width(6.dp))
                             Text(
                                 text = action,
                                 style = MaterialTheme.typography.labelLarge,
@@ -222,46 +231,46 @@ fun HomeScreen(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 10.dp),
+            val last = state.lastSession
+            val split = wide && last != null
+            val reserve = if (last == null || split) 0.dp else 150.dp * scale
+            val consoleHeight = (this@BoxWithConstraints.maxHeight - 80.dp - reserve).coerceIn(260.dp, 460.dp)
+            Spacer(Modifier.weight(1f))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                maxItemsInEachRow = if (split) 2 else 1,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    AuraConsole(
-                        onStartRecording = onStartRecording,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 300.dp, max = 460.dp)
-                            .fillMaxSize(),
-                    )
-                }
-                state.lastSession?.let { session ->
+                AuraConsole(
+                    onStartRecording = if (showRecordingBanner) onReturnToRecording else onStartRecording,
+                    compact = compact,
+                    active = showRecordingBanner,
+                    modifier = Modifier.weight(1f).heightIn(min = consoleHeight),
+                )
+                if (last != null) {
                     LastSessionCard(
-                        session = session,
-                        onClick = { onOpenSession(session.id) },
+                        session = last,
+                        onClick = { onOpenSession(last.id) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
+            Spacer(Modifier.weight(1f))
         }
     }
 }
 
 @Composable
 private fun AuraConsole(
+    compact: Boolean,
+    active: Boolean,
     onStartRecording: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalEchoesColors.current
     val shape = RoundedCornerShape(36.dp)
-    Box(
+    Column(
         modifier = modifier
             .clip(shape)
             .drawBehind {
@@ -347,13 +356,13 @@ private fun AuraConsole(
     ) {
         Column(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 22.dp, top = 18.dp),
+                .padding(start = 22.dp, end = 22.dp, top = if (compact) 12.dp else 18.dp),
         ) {
             Text(
                 text = stringResource(R.string.home_console_label),
                 color = Color.White,
                 fontSize = 13.5.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.2).sp,
             )
@@ -361,55 +370,55 @@ private fun AuraConsole(
                 text = stringResource(R.string.home_console_sub),
                 color = Color(0xB8FFFFFF),
                 fontSize = 11.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
 
-        Column(
+        val gap = if (compact) 8.dp else 14.dp
+        Spacer(Modifier.height(gap))
+        DotMatrixText(
+            text = "00:00",
+            height = if (compact) 38.dp else 56.dp,
+            color = Color.White,
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp),
+        )
+        ConsoleArc(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 56.dp, bottom = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 2.dp)
+                .widthIn(max = 280.dp)
+                .fillMaxWidth(0.92f)
+                .height(if (compact) 24.dp else 46.dp),
+        )
+        Spacer(Modifier.weight(1f))
+        MicButton(
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            onClick = onStartRecording,
+            contentDescription = stringResource(if (active) R.string.record_return_hint else R.string.mic_start),
+            size = if (compact) 114.dp else 150.dp,
+        )
+        Row(
+            modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 14.dp, vertical = gap),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            DotMatrixText(
-                text = "00:00",
-                height = 56.dp,
-                color = Color.White,
-                modifier = Modifier.padding(top = 18.dp),
+            Box(
+                Modifier
+                    .size(3.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
             )
-            ConsoleArc(
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .widthIn(max = 280.dp)
-                    .fillMaxWidth(0.92f)
-                    .height(46.dp),
+            Text(
+                text = stringResource(if (active) R.string.record_return_hint else R.string.home_console_hint).uppercase(),
+                color = Color(0xD9FFFFFF),
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.6.sp,
             )
-            Spacer(Modifier.weight(1f))
-            MicButton(
-                onClick = onStartRecording,
-                contentDescription = stringResource(R.string.mic_start),
-                size = 150.dp,
-            )
-            Row(
-                modifier = Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    Modifier
-                        .size(3.dp)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                )
-                Text(
-                    text = stringResource(R.string.home_console_hint).uppercase(),
-                    color = Color(0x9EFFFFFF),
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.6.sp,
-                )
-            }
         }
     }
 }
@@ -449,6 +458,7 @@ private fun ConsoleArc(modifier: Modifier = Modifier) {
 
 @Composable
 private fun LastSessionCard(
+    modifier: Modifier,
     session: SessionSummary,
     onClick: () -> Unit,
 ) {
@@ -459,9 +469,7 @@ private fun LastSessionCard(
         onClick = onClick,
         shape = RoundedCornerShape(26.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 112.dp),
+        modifier = modifier.heightIn(min = 112.dp),
     ) {
         Column(
             modifier = Modifier
@@ -478,6 +486,7 @@ private fun LastSessionCard(
                         text = stringResource(R.string.last_session_label),
                         color = style.title,
                         fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.2).sp,
                     )
@@ -485,6 +494,7 @@ private fun LastSessionCard(
                         text = stringResource(R.string.last_session_sub),
                         color = style.sub,
                         fontSize = 9.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -492,6 +502,7 @@ private fun LastSessionCard(
                     text = formatShortDay(session.createdAt),
                     color = style.day,
                     fontSize = 10.sp,
+                    lineHeight = 14.sp,
                     maxLines = 1,
                 )
             }
@@ -522,6 +533,7 @@ private fun LastSessionCard(
                     text = formatTime(session.createdAt),
                     color = style.day,
                     fontSize = 10.sp,
+                    lineHeight = 14.sp,
                 )
             }
         }
