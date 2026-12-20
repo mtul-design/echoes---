@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -38,6 +36,8 @@ import com.echoes.app.R
 import com.echoes.app.core.ai.AiAction
 import com.echoes.app.core.ai.AiClient
 import com.echoes.app.core.ai.AiResult
+import com.echoes.app.ui.components.reveal
+import com.echoes.app.ui.components.sheetHeight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,8 +86,7 @@ fun AiResultSheet(
     }
 
     ModalBottomSheet(
-
-        modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
+        modifier = Modifier.sheetHeight(),
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -142,6 +141,7 @@ fun AiResultSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .reveal(current.text)
                             .heightIn(max = 420.dp)
                             .verticalScroll(rememberScrollState())
                             .padding(vertical = 10.dp),

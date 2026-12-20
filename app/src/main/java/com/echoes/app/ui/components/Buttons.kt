@@ -3,12 +3,12 @@ package com.echoes.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +54,12 @@ fun EchoPrimaryButton(
     val bottom = if (stage) Color(0xFFEEE8D9) else colors.ctaBottom
     val ink = if (stage) Color(0xFF141310) else colors.ctaInk
     val active = enabled && !loading
+    val source = remember { MutableInteractionSource() }
     Button(
+        interactionSource = source,
         onClick = onClick,
         modifier = modifier
+            .pressFeedback(source)
             .heightIn(min = 54.dp)
             .graphicsLayer { alpha = if (active) 1f else 0.55f }
             .clip(shape)
@@ -104,9 +108,12 @@ fun EchoGhostButton(
     val ink = if (stage) Color.White else colors.text
     val borderColor = if (stage) Color(0x3DFFFFFF) else colors.line
     val bg = if (stage) Color(0x1FFFFFFF) else colors.glass
+    val source = remember { MutableInteractionSource() }
     Button(
+        interactionSource = source,
         onClick = onClick,
         modifier = modifier
+            .pressFeedback(source)
             .heightIn(min = 54.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.55f }
             .clip(shape)
@@ -155,9 +162,12 @@ fun GlassIconButton(
         else -> colors.line
     }
     val tint = if (stage) Color.White else colors.text
+    val source = remember { MutableInteractionSource() }
     IconButton(
+        interactionSource = source,
         onClick = onClick,
         modifier = modifier
+            .pressFeedback(source)
             .size(48.dp)
             .clip(shape)
             .background(bg)

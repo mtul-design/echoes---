@@ -65,6 +65,7 @@ import com.echoes.app.ui.components.DotMatrixText
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.MicButton
+import com.echoes.app.ui.components.reveal
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.formatShortDay
 import com.echoes.app.ui.formatTime
@@ -469,7 +470,7 @@ private fun LastSessionCard(
         onClick = onClick,
         shape = RoundedCornerShape(26.dp),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
-        modifier = modifier.heightIn(min = 112.dp),
+        modifier = modifier.reveal(session.id).heightIn(min = 112.dp),
     ) {
         Column(
             modifier = Modifier

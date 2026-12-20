@@ -1,6 +1,7 @@
 package com.echoes.app.feature.trash
 
 import android.widget.Toast
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -127,6 +128,11 @@ fun TrashScreen(
                 ) {
                     items(trash, key = { it.id }) { session ->
                         TrashRow(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(160),
+                                placementSpec = tween(220),
+                                fadeOutSpec = tween(120),
+                            ),
                             session = session,
                             onRestore = {
                                 scope.launch {
@@ -148,7 +154,7 @@ fun TrashScreen(
             title = { Text(stringResource(R.string.delete_forever_title)) },
             text = { Text(stringResource(R.string.delete_forever_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         purgeTarget = null
                         scope.launch {
@@ -164,7 +170,7 @@ fun TrashScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { purgeTarget = null }) {
+                DialogButton(onClick = { purgeTarget = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -174,6 +180,7 @@ fun TrashScreen(
 
 @Composable
 private fun TrashRow(
+    modifier: Modifier,
     session: SessionSummary,
     onRestore: () -> Unit,
     onPurge: () -> Unit,
@@ -181,7 +188,7 @@ private fun TrashRow(
     GlassSurface(
         shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Text(
             text = session.title,

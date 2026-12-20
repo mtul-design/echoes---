@@ -293,4 +293,5 @@
     <string name="storage_gb">ГБ</string>
     <string name="storage_mb">МБ</string>
     <string name="storage_kb">КБ</string>
+    <string name="settings_app_version">ECHOES · %1$s</string>
 </resources>

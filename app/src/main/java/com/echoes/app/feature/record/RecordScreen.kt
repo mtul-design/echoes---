@@ -6,7 +6,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -76,16 +74,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -93,16 +87,15 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.echoes.app.R
 import com.echoes.app.core.audio.RecordingState
@@ -110,6 +103,7 @@ import com.echoes.app.core.model.Settings
 import com.echoes.app.core.model.TranscriptionMode
 import com.echoes.app.core.transcription.local.LocalModels
 import com.echoes.app.di.AppContainer
+import com.echoes.app.ui.SystemBars
 import com.echoes.app.ui.components.AuraStageBackground
 import com.echoes.app.ui.components.DotMatrixText
 import com.echoes.app.ui.components.EchoDialog
@@ -122,6 +116,9 @@ import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.ShimmerBricks
 import com.echoes.app.ui.components.SwitchRow
 import com.echoes.app.ui.components.Waveform
+import com.echoes.app.ui.components.motionEnabled
+import com.echoes.app.ui.components.reveal
+import com.echoes.app.ui.components.sheetHeight
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralWords
@@ -147,7 +144,6 @@ fun RecordScreen(
     val partial by controller.partial.collectAsStateWithLifecycle()
     val segments by controller.segments.collectAsStateWithLifecycle()
     val elapsed by controller.elapsedMs.collectAsStateWithLifecycle()
-    val level by controller.level.collectAsStateWithLifecycle()
     val createdAt by controller.createdAt.collectAsStateWithLifecycle()
     val transcribing by controller.transcribing.collectAsStateWithLifecycle()
     val sttProgress by controller.sttProgress.collectAsStateWithLifecycle()
@@ -156,6 +152,7 @@ fun RecordScreen(
         .collectAsStateWithLifecycle(initialValue = Settings())
     val colors = LocalEchoesColors.current
     val copied = stringResource(R.string.copied)
+    val fullTextLabel = stringResource(R.string.record_full_text)
     val modelStates by container.sttModelManager.states.collectAsStateWithLifecycle()
     val modelState = modelStates[settings.sttModelId]
     val localLive = settings.transcriptionMode != TranscriptionMode.BUILT_IN ||
@@ -237,6 +234,7 @@ fun RecordScreen(
     val permissionScreen = permissionDenied && state is RecordingState.Idle
 
     if (permissionScreen) {
+        SystemBars(dark = colors.dark)
         Box(Modifier.fillMaxSize()) {
             EchoesBackground(Modifier.fillMaxSize())
             Column(
@@ -266,7 +264,7 @@ fun RecordScreen(
                                 context.startActivity(
                                     Intent(
                                         AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.parse("package:${context.packageName}"),
+                                        "package:${context.packageName}".toUri(),
                                     ),
                                 )
                             },
@@ -359,7 +357,7 @@ fun RecordScreen(
                                     )
                                     Text(
                                         text = statusText.uppercase(),
-                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        modifier = Modifier.reveal(statusText).semantics { liveRegion = LiveRegionMode.Polite },
                                         style = MaterialTheme.typography.labelSmall,
                                         letterSpacing = 1.8.sp,
                                         color = Color(0xB8FFFFFF),
@@ -418,6 +416,7 @@ fun RecordScreen(
                                 .background(Color(0x8008070C))
                                 .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(26.dp)),
                         ) {
+                            val level by controller.level.collectAsStateWithLifecycle()
                             Waveform(
                                 level = level,
                                 active = isRecording,
@@ -455,7 +454,7 @@ fun RecordScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .weight(1f)
-                                            .clickable { textExpanded = true },
+                                            .clickable(onClickLabel = fullTextLabel, role = Role.Button) { textExpanded = true },
                                     ) {
                                         Column(
                                             modifier = Modifier
@@ -488,7 +487,7 @@ fun RecordScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = stringResource(R.string.record_full_text),
+                                            text = fullTextLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.yellow,
                                         )
@@ -615,10 +614,11 @@ fun RecordScreen(
                 fullScrollState.animateScrollTo(fullScrollState.maxValue)
             }
         }
+        val expandedSheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
+            modifier = Modifier.sheetHeight(),
             onDismissRequest = { textExpanded = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = expandedSheet,
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             Column(
@@ -636,7 +636,12 @@ fun RecordScreen(
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    TextButton(onClick = { textExpanded = false }) {
+                    TextButton(onClick = {
+                        scope.launch {
+                            expandedSheet.hide()
+                            if (!expandedSheet.isVisible) textExpanded = false
+                        }
+                    }) {
                         Text(stringResource(R.string.minimize))
                     }
                 }
@@ -685,7 +690,7 @@ fun RecordScreen(
 
     if (menuOpen) {
         ModalBottomSheet(
-            modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
+            modifier = Modifier.sheetHeight(),
             onDismissRequest = { menuOpen = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -739,7 +744,7 @@ fun RecordScreen(
             title = { Text(stringResource(R.string.delete_title)) },
             text = { Text(stringResource(R.string.discard_warning)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         deleteConfirm = false
                         scope.launch {
@@ -755,7 +760,7 @@ fun RecordScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirm = false }) {
+                DialogButton(onClick = { deleteConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -771,7 +776,7 @@ fun RecordScreen(
             title = { Text(stringResource(R.string.stt_error_title)) },
             text = { Text(message) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         cloudError = null
                         onDone()
@@ -879,8 +884,7 @@ private fun FinishSheet(
     val previewScroll = rememberScrollState()
 
     ModalBottomSheet(
-
-        modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
+        modifier = Modifier.sheetHeight(),
         onDismissRequest = { if (!transcribing) onContinue() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -971,9 +975,15 @@ private fun FinishSheet(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            val scope = rememberCoroutineScope()
             EchoGhostButton(
                 text = stringResource(R.string.continue_recording),
-                onClick = onContinue,
+                onClick = {
+                    scope.launch {
+                        sheetState.hide()
+                        if (!sheetState.isVisible && !busy) onContinue()
+                    }
+                },
                 enabled = !transcribing,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -987,7 +997,7 @@ private fun FinishSheet(
             TextButton(
                 onClick = { confirmOverwrite = false },
                 enabled = !transcribing,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().alpha(if (transcribing) 0.45f else 1f),
             ) {
                 Text(
                     text = stringResource(R.string.delete_recording),
@@ -1004,7 +1014,7 @@ private fun FinishSheet(
             title = { Text(action) },
             text = { Text(stringResource(R.string.discard_warning)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     enabled = !transcribing,
                     onClick = {
                         confirmOverwrite = null
@@ -1013,7 +1023,7 @@ private fun FinishSheet(
                 ) { Text(action, color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmOverwrite = null }) { Text(stringResource(R.string.cancel)) }
+                DialogButton(onClick = { confirmOverwrite = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -1021,7 +1031,7 @@ private fun FinishSheet(
 
 @Composable
 private fun ListeningPulse(color: Color) {
-    val transition = rememberInfiniteTransition(label = "listening")
+    val transition = if (motionEnabled()) rememberInfiniteTransition(label = "listening") else null
     val heights = listOf(9.dp, 20.dp, 13.dp, 17.dp)
     Row(
         modifier = Modifier.height(22.dp),
@@ -1029,7 +1039,7 @@ private fun ListeningPulse(color: Color) {
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         heights.forEachIndexed { index, height ->
-            val scale by transition.animateFloat(
+            val scale = transition?.animateFloat(
                 initialValue = 0.45f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
@@ -1043,7 +1053,7 @@ private fun ListeningPulse(color: Color) {
                     .width(4.dp)
                     .height(height)
                     .graphicsLayer {
-                        scaleY = scale
+                        scaleY = scale?.value ?: 1f
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                     .clip(RoundedCornerShape(2.dp))

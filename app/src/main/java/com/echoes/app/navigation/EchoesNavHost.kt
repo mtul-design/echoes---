@@ -1,12 +1,18 @@
 package com.echoes.app.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.echoes.app.BuildConfig
 import com.echoes.app.di.AppContainer
 import com.echoes.app.di.LocalAppContainer
 import com.echoes.app.feature.detail.DetailScreen
@@ -15,6 +21,8 @@ import com.echoes.app.feature.home.HomeScreen
 import com.echoes.app.feature.record.RecordScreen
 import com.echoes.app.feature.settings.SettingsScreen
 import com.echoes.app.feature.trash.TrashScreen
+import com.echoes.app.ui.SystemBars
+import com.echoes.app.ui.theme.LocalEchoesColors
 
 private object Routes {
     const val HOME = "home"
@@ -33,10 +41,25 @@ private object Routes {
 @Composable
 fun EchoesNavHost(container: AppContainer = LocalAppContainer.current) {
     val navController = rememberNavController()
+    val current by navController.currentBackStackEntryAsState()
+    // The full-bleed recording stage stays dark in both themes.
+    SystemBars(dark = LocalEchoesColors.current.dark || current?.destination?.route == Routes.RECORD)
 
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
+        enterTransition = {
+            fadeIn(tween(190)) + slideInHorizontally(tween(260)) { it / 12 }
+        },
+        exitTransition = {
+            fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { -it / 18 }
+        },
+        popEnterTransition = {
+            fadeIn(tween(180)) + slideInHorizontally(tween(240)) { -it / 12 }
+        },
+        popExitTransition = {
+            fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { it / 12 }
+        },
     ) {
         composable(Routes.HOME) {
             HomeScreen(

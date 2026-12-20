@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +36,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -87,7 +89,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,17 +106,17 @@ import com.echoes.app.core.data.SessionRepository
 import com.echoes.app.core.data.SettingsRepository
 import com.echoes.app.core.model.InsightContent
 import com.echoes.app.core.model.InsightKind
-import com.echoes.app.core.model.Session
 import com.echoes.app.core.model.SessionStatus
 import com.echoes.app.core.model.Settings
 import com.echoes.app.core.transcription.SessionRetranscriber
 import com.echoes.app.ui.components.AuraSurface
 import com.echoes.app.ui.components.EchoDialog
-import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.RecordingChip
 import com.echoes.app.ui.components.StatusBadge
+import com.echoes.app.ui.components.auraClick
+import com.echoes.app.ui.components.reveal
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralWords
@@ -341,12 +342,15 @@ fun DetailScreen(
                     }
 
                     if (audioExists) {
-                        Row(
+                        val stacked = scale > 1.4f
+                        FlowRow(
+                            maxItemsInEachRow = if (stacked) 1 else 2,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         ) {
                             if (takes.size <= 1) {
                                 val busy = retranscribing
@@ -367,7 +371,7 @@ fun DetailScreen(
                                                 },
                                             )
                                         }
-                                        .padding(horizontal = 14.dp),
+                                        .padding(horizontal = 12.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
@@ -392,28 +396,39 @@ fun DetailScreen(
                                         } else {
                                             stringResource(R.string.retranscribe)
                                         },
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.sp),
+                                        textAlign = TextAlign.Center,
                                         color = colors.text,
                                     )
                                 }
-                            } else {
-                                Spacer(Modifier.weight(1f))
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.danger.copy(alpha = 0.07f))
-                                    .border(1.dp, colors.danger.copy(alpha = 0.28f), CircleShape)
-                                    .clickable(enabled = !retranscribing, role = Role.Button) { deleteAudioOpen = true },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.delete_audio),
-                                    tint = colors.danger,
-                                    modifier = Modifier.size(19.dp),
-                                )
+                            if (stacked) {
+                                TextButton(
+                                    onClick = { deleteAudioOpen = true },
+                                    enabled = !retranscribing,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.delete_audio),
+                                        color = if (retranscribing) colors.dim else colors.danger,
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.danger.copy(alpha = 0.07f))
+                                        .border(1.dp, colors.danger.copy(alpha = 0.28f), CircleShape)
+                                        .clickable(enabled = !retranscribing, role = Role.Button) { deleteAudioOpen = true },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.delete_audio),
+                                        tint = if (retranscribing) colors.dim else colors.danger,
+                                        modifier = Modifier.size(19.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -474,7 +489,7 @@ fun DetailScreen(
                         ) {
                             val saved = current.insights.firstOrNull { it.kind == InsightKind.SUMMARY }
                             if (saved != null) {
-                                savedResultText = insightText(saved.content)
+                                savedResultText = insightText(saved.content, context)
                                 aiResult = AiAction.SUMMARY
                             } else if (aiSettingsRepository.read().isConfigured) {
                                 savedResultText = null
@@ -485,13 +500,13 @@ fun DetailScreen(
                             }
                         }
                         AiButton(
-                            icon = Icons.Rounded.FormatListBulleted,
+                            icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                             label = stringResource(R.string.ai_highlights),
                             modifier = Modifier.weight(1f),
                         ) {
                             val saved = current.insights.firstOrNull { it.kind == InsightKind.HIGHLIGHTS }
                             if (saved != null) {
-                                savedResultText = insightText(saved.content)
+                                savedResultText = insightText(saved.content, context)
                                 aiResult = AiAction.HIGHLIGHTS
                             } else if (aiSettingsRepository.read().isConfigured) {
                                 savedResultText = null
@@ -528,13 +543,14 @@ fun DetailScreen(
                             is InsightContent.Summary -> stringResource(R.string.ai_summary)
                             is InsightContent.Highlights -> stringResource(R.string.ai_highlights)
                         }
-                        val plain = insightText(content)
+                        val plain = insightText(content, context)
                         AuraSurface(
                             kind = kind,
                             shape = RoundedCornerShape(24.dp),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 15.dp),
                             forceDark = true,
                             modifier = Modifier
+                                .reveal(insight.id)
                                 .fillMaxWidth()
                                 .padding(top = 14.dp),
                         ) {
@@ -555,7 +571,7 @@ fun DetailScreen(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(CircleShape)
-                                            .clickable {
+                                            .auraClick {
                                                 copyText(context, plain)
                                                 Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
                                             },
@@ -573,7 +589,7 @@ fun DetailScreen(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(CircleShape)
-                                            .clickable {
+                                            .auraClick {
                                                 shareText(context, "${current.title} — $title", plain)
                                             },
                                         contentAlignment = Alignment.Center,
@@ -709,7 +725,7 @@ fun DetailScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     enabled = renameText.isNotBlank(),
                     onClick = {
                         viewModel.rename(renameText)
@@ -718,7 +734,7 @@ fun DetailScreen(
                 ) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renameOpen = false }) {
+                DialogButton(onClick = { renameOpen = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -731,7 +747,7 @@ fun DetailScreen(
             title = { Text(stringResource(R.string.delete_title)) },
             text = { Text(stringResource(R.string.delete_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         viewModel.delete()
                         deleteOpen = false
@@ -745,7 +761,7 @@ fun DetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteOpen = false }) {
+                DialogButton(onClick = { deleteOpen = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -759,7 +775,7 @@ fun DetailScreen(
             title = { Text(stringResource(R.string.delete_audio_title)) },
             text = { Text(stringResource(R.string.delete_audio_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         deleteAudioOpen = false
                         viewModel.deleteAudio {
@@ -774,7 +790,7 @@ fun DetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteAudioOpen = false }) {
+                DialogButton(onClick = { deleteAudioOpen = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -933,6 +949,8 @@ private fun AudioPlayer(
 
     val maxDuration = max(1L, durationMs)
     val seekLabel = stringResource(R.string.player_seek)
+    val focusSource = remember { MutableInteractionSource() }
+    val focused by focusSource.collectIsFocusedAsState()
     fun seek(fraction: Float) {
         positionMs = (fraction.coerceIn(0f, 1f) * maxDuration).toLong()
         player.seekTo(positionMs)
@@ -972,7 +990,10 @@ private fun AudioPlayer(
                         progressBarRangeInfo = ProgressBarRangeInfo(
                             (positionMs.toFloat() / maxDuration).coerceIn(0f, 1f), 0f..1f,
                         )
-                        setProgress { seek(it); true }
+                        setProgress {
+                            seek(it)
+                            true
+                        }
                     }
                     .onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -984,7 +1005,7 @@ private fun AudioPlayer(
                         seek((positionMs + step).toFloat() / maxDuration)
                         true
                     }
-                    .focusable()
+                    .focusable(interactionSource = focusSource)
                     .pointerInput(maxDuration) {
                         detectTapGestures { offset ->
                             val pad = 6.dp.toPx()
@@ -1021,8 +1042,11 @@ private fun AudioPlayer(
                     strokeWidth = 4.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
+                if (focused) {
+                    drawCircle(colors.yellowInk.copy(alpha = 0.4f), 12.dp.toPx(), Offset(x, cy))
+                }
                 drawCircle(
-                    color = Color.White,
+                    color = colors.text,
                     radius = 6.dp.toPx(),
                     center = Offset(x, cy),
                 )
@@ -1042,12 +1066,12 @@ private fun List<String>.cleanInsightPoints(): List<String> = filterNot { point 
     text == "главное" || text == "ключевые мысли" || text == "основное" || text == "итоги"
 }
 
-private fun insightText(content: InsightContent): String = when (content) {
+private fun insightText(content: InsightContent, context: Context): String = when (content) {
     is InsightContent.Summary -> content.text
     is InsightContent.Highlights -> buildString {
         content.points.cleanInsightPoints().forEach { append("• ").append(it).append('\n') }
         if (content.tasks.isNotEmpty()) {
-            append("\nЗадачи:\n")
+            append("\n").append(context.getString(R.string.insight_tasks)).append(":\n")
             content.tasks.forEach { append("• ").append(it).append('\n') }
         }
     }.trim()

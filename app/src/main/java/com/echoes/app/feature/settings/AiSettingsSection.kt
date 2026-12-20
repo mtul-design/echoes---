@@ -1,8 +1,13 @@
 package com.echoes.app.feature.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,13 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.echoes.app.R
 import com.echoes.app.core.ai.AiConnection
@@ -66,6 +68,7 @@ import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SettingsCardHeader
+import com.echoes.app.ui.components.sheetHeight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -102,7 +105,7 @@ fun AiSettingsSection(
 
         GlassSurface(
             onClick = { openEditor(null) },
-            shape = CircleShape,
+            shape = RoundedCornerShape(28.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -159,7 +162,7 @@ fun AiSettingsSection(
                             model = defaultSpeechModel(textConnection.baseUrl),
                         )
                     },
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(28.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -250,7 +253,7 @@ fun AiSettingsSection(
             title = { Text(stringResource(R.string.ai_delete_title)) },
             text = { Text(stringResource(R.string.ai_delete_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         if (speech) {
                             viewModel.removeSpeechConnection(connection.id)
@@ -267,7 +270,7 @@ fun AiSettingsSection(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                DialogButton(onClick = { deleteTarget = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -344,40 +347,46 @@ private fun AiConnectionCard(
                 )
             }
 
-            if (expanded) {
-                Text(
-                    text = connection.baseUrl,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    text = stringResource(
-                        if (connection.apiKey.isNotBlank()) R.string.ai_key_saved else R.string.ai_key_missing,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (!selected) {
-                        TextButton(onClick = onSelect) {
-                            Text(stringResource(R.string.ai_select))
+            AnimatedVisibility(
+                visible = expanded,
+                enter = fadeIn(tween(160)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(110)) + shrinkVertically(tween(160)),
+            ) {
+                Column {
+                    Text(
+                        text = connection.baseUrl,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            if (connection.apiKey.isNotBlank()) R.string.ai_key_saved else R.string.ai_key_missing,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (!selected) {
+                            TextButton(onClick = onSelect) {
+                                Text(stringResource(R.string.ai_select))
+                            }
                         }
-                    }
-                    TextButton(onClick = onEdit) {
-                        Text(stringResource(R.string.ai_models))
-                    }
-                    TextButton(onClick = onDelete) {
-                        Text(
-                            text = stringResource(R.string.delete),
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                        TextButton(onClick = onEdit) {
+                            Text(stringResource(R.string.ai_models))
+                        }
+                        TextButton(onClick = onDelete) {
+                            Text(
+                                text = stringResource(R.string.delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }
@@ -416,8 +425,7 @@ private fun AiConnectionEditorSheet(
     )
 
     ModalBottomSheet(
-
-        modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
+        modifier = Modifier.sheetHeight(),
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,

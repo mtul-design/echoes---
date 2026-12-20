@@ -1,11 +1,15 @@
 package com.echoes.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +38,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.echoes.app.ui.theme.LocalEchoesColors
@@ -104,11 +110,13 @@ fun SettingsCardHeader(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalEchoesColors.current
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 11.dp),
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.6f) 1 else 2,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -128,10 +136,7 @@ fun SettingsCardHeader(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (trailing != null) {
-            Spacer(Modifier.width(10.dp))
-            trailing()
-        }
+        trailing?.invoke()
     }
 }
 
@@ -206,18 +211,22 @@ fun SettingsProgress(
 ) {
     val colors = LocalEchoesColors.current
     val shape = RoundedCornerShape(2.dp)
+    val fraction by animateFloatAsState(
+        progress.coerceIn(0f, 1f), tween(180), label = "downloadProgress",
+    )
     val track = if (onAura) Color(0x24FFFFFF) else colors.line
     val fill = if (onAura) Color(0xD9FFFFFF) else colors.accent
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(4.dp)
+            .progressSemantics(progress.coerceIn(0f, 1f))
             .clip(shape)
             .background(track),
     ) {
         Box(
             Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxWidth(fraction)
                 .height(4.dp)
                 .clip(shape)
                 .background(fill),

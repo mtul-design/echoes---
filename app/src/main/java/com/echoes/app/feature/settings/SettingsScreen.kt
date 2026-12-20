@@ -1,6 +1,8 @@
 ﻿package com.echoes.app.feature.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -37,23 +39,16 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +72,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,7 +102,6 @@ import com.echoes.app.ui.components.EchoDialog
 import com.echoes.app.ui.components.EchoPrimaryButton
 import com.echoes.app.ui.components.EchoSwitch
 import com.echoes.app.ui.components.GlassIconButton
-import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.SegmentedControl
 import com.echoes.app.ui.components.SettingsBadge
 import com.echoes.app.ui.components.SettingsCard
@@ -118,7 +111,6 @@ import com.echoes.app.ui.components.SettingsMeta
 import com.echoes.app.ui.components.SettingsPillRow
 import com.echoes.app.ui.components.SettingsProgress
 import com.echoes.app.ui.components.SettingsStatus
-import com.echoes.app.ui.components.SwitchRow
 import com.echoes.app.ui.components.Waveform
 import com.echoes.app.ui.pluralRecords
 import com.echoes.app.ui.theme.LocalEchoesColors
@@ -215,7 +207,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "ECHOES · ${BuildConfig.VERSION_NAME}",
+                        text = stringResource(R.string.settings_app_version, BuildConfig.VERSION_NAME),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -240,8 +232,8 @@ fun SettingsScreen(
                 targetState = tab,
                 transitionSpec = {
                     val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (slideInHorizontally { width -> direction * width } + fadeIn()) togetherWith
-                        (slideOutHorizontally { width -> -direction * width } + fadeOut())
+                    (slideInHorizontally(tween(220)) { direction * it / 8 } + fadeIn(tween(180))) togetherWith
+                        (slideOutHorizontally(tween(180)) { -direction * it / 8 } + fadeOut(tween(140)))
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -847,7 +839,7 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.clear_history_title)) },
             text = { Text(stringResource(R.string.clear_history_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         clearConfirm = false
                         scope.launch {
@@ -863,7 +855,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { clearConfirm = false }) {
+                DialogButton(onClick = { clearConfirm = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -899,8 +891,8 @@ private fun PromptEditorRow(
 ) {
     val effective = value.ifBlank { defaultValue }
     val colors = LocalEchoesColors.current
-    var open by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf(effective) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf(effective) }
 
     Row(
         modifier = Modifier
@@ -929,6 +921,7 @@ private fun PromptEditorRow(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
+        Spacer(Modifier.width(10.dp))
         Text(
             text = stringResource(R.string.prompt_edit),
             style = MaterialTheme.typography.labelSmall,
@@ -959,7 +952,7 @@ private fun PromptEditorRow(
                 }
             },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         onSave(text.trim().takeIf { it != defaultValue }.orEmpty())
                         open = false
@@ -968,13 +961,13 @@ private fun PromptEditorRow(
             },
             dismissButton = {
                 FlowRow {
-                    TextButton(
+                    DialogButton(
                         onClick = {
                             onSave("")
                             open = false
                         },
                     ) { Text(stringResource(R.string.prompt_reset)) }
-                    TextButton(onClick = { open = false }) {
+                    DialogButton(onClick = { open = false }) {
                         Text(stringResource(R.string.cancel))
                     }
                 }
@@ -993,70 +986,80 @@ private fun BuiltInModelSection(
     val colors = LocalEchoesColors.current
     var deleteTarget by remember { mutableStateOf<String?>(null) }
 
-    Column {
+    Column(Modifier.selectableGroup()) {
         LocalModels.all.forEachIndexed { index, model ->
             val state = states[model.id] ?: SttModelState()
             val ready = state.ready
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.25f) 1 else 2,
+                itemVerticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
-                EchoSwitch(
-                    checked = model.id == selectedId,
-                    onCheckedChange = { onSelect(model.id) },
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = model.name,
-                        color = colors.text,
-                        fontSize = 12.5.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        letterSpacing = (-0.1).sp,
+                Row(
+                    Modifier.weight(1f)
+                        .selectable(
+                            selected = model.id == selectedId,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(model.id) },
+                        )
+                        .heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    EchoSwitch(
+                        checked = model.id == selectedId,
+                        onCheckedChange = null,
                     )
-                    Text(
-                        text = stringResource(R.string.model_size, model.approxMb) +
-                            if (model.livePreview) " · " + stringResource(R.string.model_live) else "",
-                        color = colors.muted,
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                    if (ready && model.id != LocalModels.GIGAAM.id) {
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.stt_model_ready),
-                            color = colors.accent,
-                            fontSize = 9.5.sp,
+                            text = model.name,
+                            color = colors.text,
+                            fontSize = 12.5.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            letterSpacing = (-0.1).sp,
+                        )
+                        Text(
+                            text = stringResource(R.string.model_size, model.approxMb) +
+                                if (model.livePreview) " · " + stringResource(R.string.model_live) else "",
+                            color = colors.muted,
+                            fontSize = 10.sp,
                             modifier = Modifier.padding(top = 2.dp),
                         )
-                    }
-                    if (state.downloading) {
-                        SettingsProgress(
-                            progress = state.progress,
-                            onAura = false,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.gigaam_downloading,
-                                (state.progress * 100).roundToInt(),
-                            ),
-                            color = colors.muted,
-                            fontSize = 9.5.sp,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
-                    }
-                    state.error?.let { error ->
-                        Text(
-                            text = error,
-                            color = colors.danger,
-                            fontSize = 9.5.sp,
-                            modifier = Modifier.padding(top = 3.dp),
-                        )
+                        if (ready && model.id != LocalModels.GIGAAM.id) {
+                            Text(
+                                text = stringResource(R.string.stt_model_ready),
+                                color = colors.accent,
+                                fontSize = 9.5.sp,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        if (state.downloading) {
+                            SettingsProgress(
+                                progress = state.progress,
+                                onAura = false,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.gigaam_downloading,
+                                    (state.progress * 100).roundToInt(),
+                                ),
+                                color = colors.muted,
+                                fontSize = 9.5.sp,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                        state.error?.let { error ->
+                            Text(
+                                text = error,
+                                color = colors.danger,
+                                fontSize = 9.5.sp,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
                     }
                 }
-                Spacer(Modifier.width(8.dp))
                 when {
                     ready -> {
                         Box(
@@ -1133,7 +1136,7 @@ private fun BuiltInModelSection(
             title = { Text(stringResource(R.string.stt_model_delete_title)) },
             text = { Text(stringResource(R.string.stt_model_delete_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         modelManager.delete(model)
                         deleteTarget = null
@@ -1146,7 +1149,7 @@ private fun BuiltInModelSection(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                DialogButton(onClick = { deleteTarget = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -1229,9 +1232,14 @@ private fun PaletteCard(
     val ui = palette.toUiPalette().dark
     val shape = RoundedCornerShape(20.dp)
     val ringShape = RoundedCornerShape(22.dp)
+    val outline by animateColorAsState(
+        if (selected) colors.text else Color.Transparent,
+        tween(160),
+        label = "paletteSelection",
+    )
     Box(
         modifier = modifier
-            .border(2.dp, if (selected) colors.text else Color.Transparent, ringShape)
+            .border(2.dp, outline, ringShape)
             .padding(2.dp)
             .height(60.dp)
             .clip(shape)

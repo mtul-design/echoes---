@@ -1,18 +1,17 @@
 package com.echoes.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -20,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,25 +71,33 @@ fun <T> SegmentedControl(
         ) {
             options.forEach { (value, label) ->
                 val selectedOption = value == selected
+                val fill by animateFloatAsState(
+                    if (selectedOption) 1f else 0f, tween(160), label = "segmentFill",
+                )
+                val ink by animateColorAsState(
+                    when {
+                        selectedOption && onAura -> Color(0xFF141310)
+                        selectedOption -> colors.selInk
+                        onAura -> Color(0xB8FFFFFF)
+                        else -> colors.muted
+                    },
+                    tween(160),
+                    label = "segmentInk",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .clip(shape)
-                        .then(
-                            if (selectedOption) {
-                                Modifier.background(
-                                    Brush.verticalGradient(
-                                        if (onAura) {
-                                            listOf(Color(0xFFFFFEF8), Color(0xFFEEE8D9))
-                                        } else {
-                                            listOf(colors.selTop, colors.selBottom)
-                                        },
-                                    ),
-                                )
-                            } else {
-                                Modifier
-                            },
+                        .background(
+                            Brush.verticalGradient(
+                                if (onAura) {
+                                    listOf(Color(0xFFFFFEF8), Color(0xFFEEE8D9))
+                                } else {
+                                    listOf(colors.selTop, colors.selBottom)
+                                },
+                            ),
+                            alpha = fill,
                         )
                         .selectable(
                             selected = selectedOption,
@@ -102,12 +109,7 @@ fun <T> SegmentedControl(
                     Text(
                         text = label,
                         style = style,
-                        color = when {
-                            selectedOption && onAura -> Color(0xFF141310)
-                            selectedOption -> colors.selInk
-                            onAura -> Color(0xB8FFFFFF)
-                            else -> colors.muted
-                        },
+                        color = ink,
                     )
                 }
             }

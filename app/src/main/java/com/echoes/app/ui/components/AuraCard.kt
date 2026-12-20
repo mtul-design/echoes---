@@ -1,6 +1,5 @@
 package com.echoes.app.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.echoes.app.ui.theme.AuraKind
 import com.echoes.app.ui.theme.LocalEchoesColors
@@ -37,7 +35,7 @@ fun AuraSurface(
     val dark = colors.dark || forceDark
     val style = auraStyle(kind, dark)
     val clickable = if (onClick != null) {
-        Modifier.clickable(role = Role.Button, onClick = onClick)
+        Modifier.auraClick(onClick = onClick)
     } else {
         Modifier
     }

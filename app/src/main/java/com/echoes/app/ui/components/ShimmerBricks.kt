@@ -35,24 +35,21 @@ fun ShimmerBricks(
 ) {
     val base = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     val highlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+    val phase = if (motionEnabled()) {
+        rememberInfiniteTransition(label = "shimmer").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing)),
+            label = "shimmerPhase",
+        )
+    } else {
+        null
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         lines.forEachIndexed { index, fraction ->
-            val transition = rememberInfiniteTransition(label = "shimmer$index")
-            val progress by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(
-                        durationMillis = 1_500,
-                        delayMillis = index * 160,
-                        easing = LinearEasing,
-                    ),
-                ),
-                label = "shimmerProgress$index",
-            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction)
@@ -60,7 +57,9 @@ fun ShimmerBricks(
                     .clip(RoundedCornerShape(brickHeight / 2))
                     .drawBehind {
                         drawRect(base)
-                        val band = size.width * 0.7f
+                        if (phase == null) return@drawBehind
+                    val progress = (phase.value + 1f - index * 0.08f) % 1f
+                    val band = size.width * 0.7f
                         val x = -band + (size.width + band * 2f) * progress
                         drawRect(
                             brush = Brush.linearGradient(

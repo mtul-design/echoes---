@@ -51,11 +51,11 @@ fun MicButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "micScale")
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(160), label = "micScale")
     val colors = LocalEchoesColors.current
 
-    val transition = rememberInfiniteTransition(label = "micRings")
-    val phase by transition.animateFloat(
+    val transition = if (motionEnabled()) rememberInfiniteTransition(label = "micRings") else null
+    val phase = transition?.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -64,7 +64,7 @@ fun MicButton(
         ),
         label = "ringPhase",
     )
-    val floatPhase by transition.animateFloat(
+    val floatPhase = transition?.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -79,10 +79,10 @@ fun MicButton(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val baseRadius = 52.dp.toPx() * (size.value / 150f)
+            val baseRadius = 52.dp.toPx()
             val maxR = this.size.minDimension * 0.5f
             repeat(3) { index ->
-                val progress = (phase + index / 3f) % 1f
+                val progress = ((phase?.value ?: 0f) + index / 3f) % 1f
                 val radius = baseRadius + progress * (maxR - baseRadius)
                 drawCircle(
                     color = Color.White.copy(alpha = (1f - progress) * 0.24f),
@@ -94,10 +94,10 @@ fun MicButton(
 
         Box(
             modifier = Modifier
-                .offset(y = (sin(floatPhase) * 3).dp)
-                .size(104.dp)
+                    .size(104.dp)
                 .graphicsLayer {
-                    scaleX = scale
+                    translationY = sin(floatPhase?.value ?: 0f) * 3.dp.toPx()
+                scaleX = scale
                     scaleY = scale
                 }
                 .shadow(24.dp, CircleShape)

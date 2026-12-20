@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.echoes.app.ui.theme.LocalEchoesColors
 
@@ -27,7 +26,7 @@ fun GlassSurface(
 ) {
     val colors = LocalEchoesColors.current
     val clickable = if (onClick != null) {
-        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
+        Modifier.heightIn(min = 48.dp).auraClick(onClick = onClick)
     } else {
         Modifier
     }

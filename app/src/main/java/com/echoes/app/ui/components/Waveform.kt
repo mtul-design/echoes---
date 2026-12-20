@@ -1,5 +1,7 @@
 package com.echoes.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,10 +36,21 @@ fun Waveform(
     waveColors: List<Color>? = null,
 ) {
     var seconds by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
+    val moving = active && level > 0.008f && motionEnabled()
+    val amplitude by animateFloatAsState(
+        if (active) 1f else 0f, tween(200), label = "waveEnvelope",
+    )
+    LaunchedEffect(moving) {
+        if (!moving) return@LaunchedEffect
+        var previous = withFrameNanos { it }
         while (true) {
-            withFrameNanos { now -> seconds = ((now - start) / 1_000_000_000.0).toFloat() }
+            val now = withFrameNanos { it }
+            val delta = now - previous
+            // Limit expensive curve redraws, including on 120 Hz displays.
+            if (delta >= 32_000_000L) {
+                seconds += delta.coerceAtMost(80_000_000L) / 1_000_000_000f
+                previous = now
+            }
         }
     }
 
@@ -48,12 +61,9 @@ fun Waveform(
     val glowColor = colors.waveC
 
     Canvas(modifier) {
+        if (size.minDimension <= 0f) return@Canvas
         val gated = ((level - 0.008f) / 0.12f).coerceIn(0f, 1f)
-        val visual = if (active) {
-            gated * 0.95f + 0.02f
-        } else {
-            0.015f
-        }
+        val visual = 0.015f + amplitude * (gated * 0.95f + 0.005f)
         val pulse = 0.88f + 0.12f * sin(seconds * 2.3f)
         val lv = visual.pow(0.65f) * pulse
         if (colors.accent3 != colors.accent2) {
@@ -86,7 +96,7 @@ private fun DrawScope.drawWaves(
     val height = size.height
     val scale = height / 150f
     val base = height / 2f + sin(t * 0.55f) * 2f * lv * scale
-    val spread = 44f * scale
+    val spread = 44f * scale * (lv * 2f).coerceIn(0.10f, 1f)
     val count = 18
     val brush = waveBrush(width, waveA, waveB, waveC)
     val paths = ArrayList<Pair<Path, Float>>(count)
@@ -109,7 +119,7 @@ private fun DrawScope.drawWaves(
                 amplitude * 0.32f * env *
                 sin(u * (2 * PI).toFloat() * (2.7f + index * 0.04f) - t * 1.1f + phase * 1.4f)
             if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-            x += 5f * scale
+            x += maxOf(5f * scale, width / 160f)
         }
         val opacity = ((0.07f + 0.93f * (1f - edge).pow(1.6f)) * (0.4f + 0.6f * lv) * 1.25f)
             .coerceIn(0f, 1f)

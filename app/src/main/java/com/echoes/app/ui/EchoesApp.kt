@@ -1,6 +1,5 @@
 package com.echoes.app.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.echoes.app.EchoesApplication
 import com.echoes.app.core.model.Settings
-import com.echoes.app.core.model.ThemeMode
 import com.echoes.app.di.LocalAppContainer
 import com.echoes.app.navigation.EchoesNavHost
 import com.echoes.app.ui.components.EchoesBackground
@@ -31,12 +29,6 @@ fun EchoesApp() {
     val settings by container.settingsRepository.settings
         .collectAsStateWithLifecycle(initialValue = Settings())
 
-    val dark = when (settings.theme) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
-
     EchoesTheme(
         mode = settings.theme.toUiTheme(),
         palette = settings.palette.toUiPalette(),
@@ -50,7 +42,6 @@ fun EchoesApp() {
                 CompositionLocalProvider(LocalAppContainer provides container) {
                     EchoesNavHost()
                 }
-                SystemBars(dark = dark)
             }
         }
     }

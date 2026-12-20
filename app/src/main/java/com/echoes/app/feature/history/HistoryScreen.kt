@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,10 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -63,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -95,6 +96,7 @@ import com.echoes.app.ui.components.EmptyState
 import com.echoes.app.ui.components.GlassIconButton
 import com.echoes.app.ui.components.GlassSurface
 import com.echoes.app.ui.components.RecordingChip
+import com.echoes.app.ui.components.sheetHeight
 import com.echoes.app.ui.formatDate
 import com.echoes.app.ui.formatDuration
 import com.echoes.app.ui.pluralRecords
@@ -138,6 +140,7 @@ fun HistoryScreen(
     val renameDone = stringResource(R.string.rename_done)
 
     val scale = LocalDensity.current.fontScale
+    val editing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val sortLabel = stringResource(
         if (state.sort == SortOrder.NEWEST) R.string.sort_newest else R.string.sort_oldest,
     )
@@ -148,6 +151,51 @@ fun HistoryScreen(
                 .safeDrawingPadding()
                 .padding(horizontal = 16.dp),
         ) {
+            if (!editing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlassIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                        onClick = onBack,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = stringResource(R.string.history_title),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                            fontSize = 20.sp,
+                        ),
+                        color = colors.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (recordingActive && scale <= 1.1f) {
+                        RecordingChip(
+                            elapsedMs = recordingElapsed,
+                            onClick = onReturnToRecording,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    GlassIconButton(
+                        icon = Icons.Rounded.SwapVert,
+                        contentDescription = stringResource(R.string.history_sort),
+                        onClick = viewModel::toggleSort,
+                        modifier = Modifier.semantics { stateDescription = sortLabel },
+                    )
+                }
+                if (recordingActive && scale > 1.1f) {
+                    RecordingChip(
+                        elapsedMs = recordingElapsed,
+                        onClick = onReturnToRecording,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(154.dp * scale.coerceAtLeast(1f)),
                 contentPadding = PaddingValues(bottom = 24.dp),
@@ -155,56 +203,10 @@ fun HistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            GlassIconButton(
-                                icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                                onClick = onBack,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = stringResource(R.string.history_title),
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.5).sp,
-                                    fontSize = 20.sp,
-                                ),
-                                color = colors.text,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (recordingActive && scale <= 1.1f) {
-                                RecordingChip(
-                                    elapsedMs = recordingElapsed,
-                                    onClick = onReturnToRecording,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            GlassIconButton(
-                                icon = Icons.Rounded.SwapVert,
-                                contentDescription = stringResource(R.string.history_sort),
-                                onClick = viewModel::toggleSort,
-                                modifier = Modifier.semantics { stateDescription = sortLabel },
-                            )
-                        }
-
-                        SearchField(
-                            query = state.query,
-                            onQueryChange = viewModel::setQuery,
-                        )
-                    }
-                }
-                if (recordingActive && scale > 1.1f) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row {
-                            RecordingChip(elapsedMs = recordingElapsed, onClick = onReturnToRecording)
-                        }
-                    }
+                    SearchField(
+                        query = state.query,
+                        onQueryChange = viewModel::setQuery,
+                    )
                 }
                 if (state.items.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -237,6 +239,11 @@ fun HistoryScreen(
                     }
                     items(state.items, key = { it.id }) { session ->
                         HistoryCard(
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(160),
+                                placementSpec = tween(220),
+                                fadeOutSpec = tween(120),
+                            ),
                             session = session,
                             onClick = { onOpenSession(session.id) },
                             onMore = { more = session },
@@ -249,7 +256,7 @@ fun HistoryScreen(
 
     more?.let { session ->
         ModalBottomSheet(
-            modifier = Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.9f),
+            modifier = Modifier.sheetHeight(),
             onDismissRequest = { more = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -313,6 +320,16 @@ fun HistoryScreen(
         }
     }
 
+    exportTarget?.let { session ->
+        ExportSheet(
+            title = session.title,
+            text = session.text,
+            createdAt = session.createdAt,
+            durationMs = session.durationMs,
+            onDismiss = { exportTarget = null },
+        )
+    }
+
     renameTarget?.let { session ->
         EchoDialog(
             onDismissRequest = { renameTarget = null },
@@ -326,7 +343,7 @@ fun HistoryScreen(
                 )
             },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     enabled = renameText.isNotBlank(),
                     onClick = {
                         viewModel.rename(session.id, renameText)
@@ -336,7 +353,7 @@ fun HistoryScreen(
                 ) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) {
+                DialogButton(onClick = { renameTarget = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -349,7 +366,7 @@ fun HistoryScreen(
             title = { Text(stringResource(R.string.delete_title)) },
             text = { Text(stringResource(R.string.delete_text)) },
             confirmButton = {
-                TextButton(
+                DialogButton(
                     onClick = {
                         viewModel.delete(session.id)
                         Toast.makeText(context, toTrash, Toast.LENGTH_SHORT).show()
@@ -363,7 +380,7 @@ fun HistoryScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                DialogButton(onClick = { deleteTarget = null }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -439,6 +456,7 @@ private fun SearchField(
 
 @Composable
 private fun HistoryCard(
+    modifier: Modifier,
     session: SessionSummary,
     onClick: () -> Unit,
     onMore: () -> Unit,
@@ -450,7 +468,7 @@ private fun HistoryCard(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(start = 13.dp, end = 5.dp, top = 5.dp, bottom = 12.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 104.dp),
     ) {
